@@ -5,7 +5,7 @@
 ### Security
 - The built UI now carries its Content-Security-Policy as a `<meta>` tag. The response-header CSP never applied to `file://` pages.
 - IPC handlers only answer the main window's top frame, and events go only to the main window, never to preview windows running agent-built code.
-- All permission requests (camera, mic, location, notifications and so on) are denied in every session, and webviews are blocked.
+- Permission requests (camera, mic, location, notifications, USB and so on) are denied. Products under test may still go fullscreen, lock the pointer and copy to the clipboard. Webviews are blocked.
 - A packaged app ignores `ELECTRON_RENDERER_URL`, so its UI can't be loaded from a URL set in the environment.
 - Preview windows check the exact origin (`localhost:3000` no longer matches `localhost:30001`), and static pages stay inside their own folder.
 - Revealing a folder that is an `.app` or another bundle shows it in Finder instead of launching it.

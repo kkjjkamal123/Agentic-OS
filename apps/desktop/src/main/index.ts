@@ -62,11 +62,13 @@ function showMain() {
   w.focus();
 }
 
-// Agent-built pages and our own UI never need camera, mic, location, notifications or the like.
-function denyPermissions(s: Session) {
-  s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  s.setPermissionCheckHandler(() => false);
+// Nothing here needs camera, mic, location, notifications, USB or the like. A product under
+// test may still go fullscreen, lock the pointer (games) or copy to the clipboard.
+function limitPermissions(s: Session, allow: readonly string[] = []) {
+  s.setPermissionRequestHandler((_wc, perm, cb) => cb(allow.includes(perm)));
+  s.setPermissionCheckHandler((_wc, perm) => allow.includes(perm));
 }
+const PREVIEW_PERMISSIONS = ['fullscreen', 'pointerLock', 'keyboardLock', 'clipboard-sanitized-write'] as const;
 
 // Only when you're elsewhere: a finished mission or a pending approval is worth one banner.
 function notify(title: string, body: string) {
@@ -168,8 +170,9 @@ if (!app.requestSingleInstanceLock()) {
         cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': [CSP] } }),
       );
     }
-    for (const p of ['preview', 'probe']) denyPermissions(session.fromPartition(p));
-    denyPermissions(session.defaultSession);
+    limitPermissions(session.fromPartition('preview'), PREVIEW_PERMISSIONS);
+    limitPermissions(session.fromPartition('probe'));
+    limitPermissions(session.defaultSession);
 
     const db = openDb(join(app.getPath('userData'), 'agentic-os.db'));
     const defaults = defaultSettings(homedir());
