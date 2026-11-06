@@ -11,7 +11,8 @@ interface MissionsState {
   load(): Promise<void>;
   select(id: string | null): Promise<void>;
   loadEvents(id: string): Promise<void>;
-  start(input: MissionStart): Promise<void>;
+  /** True when the mission started; on failure `error` says why (and the caller keeps its text). */
+  start(input: MissionStart): Promise<boolean>;
   cancel(id: string): Promise<void>;
   test(id: string): Promise<void>;
   stopTest(id: string): Promise<void>;
@@ -29,15 +30,26 @@ export const useMissions = create<MissionsState>((set, get) => ({
   tests: {},
   error: null,
   async load() {
-    set({ missions: await window.aos.missions.list() });
+    try {
+      set({ missions: await window.aos.missions.list() });
+    } catch (e) {
+      set({ missions: [], error: ipcError(e) });
+    }
   },
   async select(id) {
-    set({ selected: id });
+    // An error belongs to the action that caused it, not to whichever mission is shown next.
+    set({ selected: id, error: null });
     if (id) await get().loadEvents(id);
   },
   async loadEvents(id) {
-    const events = await window.aos.missions.events(id);
-    set((s) => ({ events: { ...s.events, [id]: events } }));
+    const events = await window.aos.missions.events(id).catch(() => null);
+    if (!events) return;
+    // Live events that arrived while this was loading must not be lost or doubled.
+    set((s) => {
+      const last = events.at(-1)?.ts ?? 0;
+      const live = (s.events[id] ?? []).filter((e) => e.ts > last);
+      return { events: { ...s.events, [id]: [...events, ...live] } };
+    });
   },
   async start(input) {
     set({ error: null });
@@ -45,12 +57,14 @@ export const useMissions = create<MissionsState>((set, get) => ({
       const m = await window.aos.missions.start(input);
       set((s) => ({ missions: [m, ...(s.missions ?? []).filter((x) => x.id !== m.id)] }));
       await get().select(m.id);
+      return true;
     } catch (e) {
       set({ error: ipcError(e) });
+      return false;
     }
   },
   async cancel(id) {
-    await window.aos.missions.cancel(id);
+    await window.aos.missions.cancel(id).catch((e) => set({ error: ipcError(e) }));
   },
   async test(id) {
     try {
@@ -60,10 +74,10 @@ export const useMissions = create<MissionsState>((set, get) => ({
     }
   },
   async stopTest(id) {
-    await window.aos.missions.stopTest(id);
+    await window.aos.missions.stopTest(id).catch((e) => set({ error: ipcError(e) }));
   },
   async pause(id) {
-    await window.aos.missions.pause(id);
+    await window.aos.missions.pause(id).catch((e) => set({ error: ipcError(e) }));
   },
   async resume(id) {
     set({ error: null });
@@ -93,7 +107,7 @@ if (typeof window !== 'undefined' && window.aos) {
     }),
   );
   window.aos.on('missions:event', (e) =>
-    useMissions.setState((s) => (s.events[e.missionId] ? { events: { ...s.events, [e.missionId]: [...s.events[e.missionId], e] } } : s)),
+    useMissions.setState((s) => (s.events[e.missionId] || s.selected === e.missionId ? { events: { ...s.events, [e.missionId]: [...(s.events[e.missionId] ?? []), e] } } : s)),
   );
   window.aos.on('missions:test', (t) => useMissions.setState((s) => ({ tests: { ...s.tests, [t.missionId]: t } })));
   // OS network events are free; they let a mission paused offline resume the moment Wi-Fi is back.

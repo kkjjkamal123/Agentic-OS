@@ -133,11 +133,24 @@ function lastActivity(events: AgentEvent[]): string | undefined {
   }
 }
 
+// Every mission agent gets a fresh session id; keep only the most recent ones.
+const MAX_ACTIVITY = 64;
+function capped(a: Record<string, string>): Record<string, string> {
+  const keys = Object.keys(a);
+  if (keys.length <= MAX_ACTIVITY) return a;
+  return Object.fromEntries(keys.slice(-MAX_ACTIVITY).map((k) => [k, a[k]]));
+}
+
 function onBatch({ sessionId, events }: AgentBatch) {
   useAgents.setState((s) => {
     const chat = s.chats[sessionId];
     const act = lastActivity(events);
-    if (!chat) return act ? { activity: { ...s.activity, [sessionId]: act } } : s;
+    if (!chat) {
+      if (!act) return s;
+      // Re-insert so the busiest sessions are the newest keys and survive the cap.
+      const { [sessionId]: _, ...rest } = s.activity;
+      return { activity: capped({ ...rest, [sessionId]: act }) };
+    }
     const messages = [...chat.messages];
     let last = messages[messages.length - 1];
     if (!last || last.role !== 'agent') messages.push((last = { role: 'agent', text: '' }));

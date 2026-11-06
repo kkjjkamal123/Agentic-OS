@@ -100,10 +100,12 @@ function Composer() {
     return () => void (live = false);
   }, [catalog, quality, defaultQuality]);
   const launch = async () => {
+    if (busy) return;
     setBusy(true);
-    await start({ goal: goal.trim(), workspaceId: ws || undefined, quality: quality ?? defaultQuality });
+    const ok = await start({ goal: goal.trim(), workspaceId: ws || undefined, quality: quality ?? defaultQuality });
     setBusy(false);
-    setGoal('');
+    // Keep what the user typed when the launch failed, so they can fix the cause and retry.
+    if (ok) setGoal('');
   };
   return (
     <div className="mx-auto max-w-3xl p-8">
@@ -118,7 +120,7 @@ function Composer() {
         aria-label="Mission goal"
         value={goal}
         onChange={(e) => setGoal(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && goal.trim().length > 2 && ready !== false && void launch()}
+        onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && goal.trim().length > 2 && ready !== false && !busy && void launch()}
         rows={5}
         placeholder="e.g. A macOS menu-bar Pomodoro timer in SwiftUI with a settings screen and unit tests"
         className="w-full resize-none rounded-xl border border-line-strong bg-surface-solid p-3 text-[13px] text-fg placeholder:text-faint focus:border-accent focus:outline-none"
@@ -291,10 +293,11 @@ function ChangeBox({ m }: { m: Mission }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async () => {
+    if (busy) return;
     setBusy(true);
-    await start({ goal: text.trim(), workspaceId: m.workspaceId, quality: m.quality, parentId: m.id });
+    const ok = await start({ goal: text.trim(), workspaceId: m.workspaceId, quality: m.quality, parentId: m.id });
     setBusy(false);
-    setText('');
+    if (ok) setText('');
   };
   return (
     <section className="rounded-xl border border-line p-3" aria-label="Ask for changes">
@@ -345,7 +348,7 @@ function Detail({ m }: { m: Mission }) {
             <Button variant="ghost" onClick={() => void window.aos.workspaces.reveal(m.workspaceId)}><FolderOpen size={14} /> Finder</Button>
             {live && !m.pause && <Button onClick={() => void pause(m.id)} title="Stop after the current step; nothing is lost"><Pause size={12} /> Pause</Button>}
             {live && <Button variant="danger" onClick={() => void cancel(m.id)}><Square size={12} /> Cancel</Button>}
-            {!live && m.status !== 'done' && (
+            {!live && m.status !== 'done' && !m.undone && (
               <Button variant="primary" onClick={() => void resume(m.id)} title={m.tasks.length ? 'Continue from the finished tasks' : 'Start again with the same goal'}>
                 {m.tasks.length ? <><Play size={13} /> Resume</> : <><RotateCcw size={13} /> Run again</>}
               </Button>

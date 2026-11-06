@@ -1,4 +1,4 @@
-import { ChevronRight, File, FolderClosed, FolderOpen, FolderPlus, GitCompare, SquareTerminal } from 'lucide-react';
+import { ChevronRight, File, FolderClosed, FolderOpen, FolderPlus, GitCompare, RefreshCw, SquareTerminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DirEntry } from '@shared/workspace';
 import { Button, cx, Input } from '../../components/ui';
@@ -33,8 +33,17 @@ export function NewWorkspace({ onCreated }: { onCreated?: (id: string) => void }
 
 function Tree({ wsId, rel, depth, open, onOpen }: { wsId: string; rel: string; depth: number; open: string | null; onOpen: (rel: string) => void }) {
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  useEffect(() => void window.aos.workspaces.tree(wsId, rel).then(setEntries), [wsId, rel]);
+  useEffect(() => {
+    let live = true;
+    window.aos.workspaces.tree(wsId, rel).then(
+      (e) => live && (setEntries(e), setFailed(null)),
+      (e) => live && setFailed(ipcError(e)),
+    );
+    return () => void (live = false);
+  }, [wsId, rel]);
+  if (failed) return <p className="px-2 py-1 text-xs text-danger" style={{ paddingLeft: 6 + depth * 14 }}>{failed}</p>;
   if (!entries) return null;
   return (
     <ul>
@@ -88,6 +97,9 @@ export function FilesApp() {
   const [file, setFile] = useState<string | null>(null);
   const [content, setContent] = useState<{ text: string | null; size: number } | null>(null);
   const [diff, setDiff] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // Bumped by Refresh: agents keep writing files while you look.
+  const [rev, setRev] = useState(0);
 
   useEffect(() => {
     if (!workspaces) void loadWorkspaces();
@@ -99,12 +111,29 @@ export function FilesApp() {
   const openFile = async (rel: string) => {
     setFile(rel);
     setDiff(null);
-    setContent(await window.aos.workspaces.read(wsId!, rel));
+    setContent(null);
+    setError(null);
+    try {
+      setContent(await window.aos.workspaces.read(wsId!, rel));
+    } catch (e) {
+      setError(ipcError(e));
+    }
   };
   const showDiff = async () => {
     setFile(null);
-    setDiff(await window.aos.workspaces.diff(wsId!));
+    setError(null);
+    try {
+      setDiff(await window.aos.workspaces.diff(wsId!));
+    } catch (e) {
+      setError(ipcError(e));
+    }
   };
+  const refresh = () => {
+    setRev((r) => r + 1);
+    if (diff !== null) void showDiff();
+    else if (file) void openFile(file);
+  };
+  const action = (p: Promise<void>) => void p.catch((e) => setError(ipcError(e)));
   const ws = workspaces?.find((w) => w.id === wsId);
 
   return (
@@ -114,7 +143,7 @@ export function FilesApp() {
           <select
             aria-label="Workspace"
             value={wsId ?? ''}
-            onChange={(e) => (setWsId(e.target.value), setFile(null), setDiff(null))}
+            onChange={(e) => (setWsId(e.target.value), setFile(null), setDiff(null), setError(null))}
             className="h-8 w-full rounded-lg border border-line-strong bg-surface-solid px-2 text-[13px] text-fg focus:border-accent focus:outline-none"
           >
             {!workspaces?.length && <option value="">No workspaces yet</option>}
@@ -124,7 +153,7 @@ export function FilesApp() {
           </select>
           <NewWorkspace onCreated={setWsId} />
         </div>
-        <div className="min-h-0 flex-1 overflow-auto p-1.5">{wsId && <Tree key={wsId} wsId={wsId} rel="" depth={0} open={file} onOpen={(r) => void openFile(r)} />}</div>
+        <div className="min-h-0 flex-1 overflow-auto p-1.5">{wsId && <Tree key={`${wsId}:${rev}`} wsId={wsId} rel="" depth={0} open={file} onOpen={(r) => void openFile(r)} />}</div>
       </aside>
       <section className="flex min-w-0 flex-1 flex-col">
         {ws ? (
@@ -132,13 +161,16 @@ export function FilesApp() {
             <header className="flex items-center gap-2 border-b border-line px-3 py-2">
               <span className="truncate font-mono text-xs text-muted" data-selectable>{file ?? ws.path.replace(/^\/Users\/[^/]+/, '~')}</span>
               <div className="ml-auto flex gap-1">
+                <Button variant="ghost" aria-label="Refresh files" title="Reload the file list and the open file" onClick={refresh}><RefreshCw size={14} /></Button>
                 <Button variant="ghost" onClick={() => void showDiff()}><GitCompare size={14} /> Changes</Button>
-                <Button variant="ghost" onClick={() => void window.aos.workspaces.openTerminal(ws.id)}><SquareTerminal size={14} /> Terminal</Button>
-                <Button variant="ghost" onClick={() => void window.aos.workspaces.reveal(ws.id)}><FolderOpen size={14} /> Finder</Button>
+                <Button variant="ghost" onClick={() => action(window.aos.workspaces.openTerminal(ws.id))}><SquareTerminal size={14} /> Terminal</Button>
+                <Button variant="ghost" onClick={() => action(window.aos.workspaces.reveal(ws.id))}><FolderOpen size={14} /> Finder</Button>
               </div>
             </header>
             <div className="min-h-0 flex-1 overflow-auto">
-              {diff !== null ? (
+              {error ? (
+                <p role="alert" className="p-4 text-[13px] text-danger">{error}</p>
+              ) : diff !== null ? (
                 <DiffView text={diff} />
               ) : file && content ? (
                 content.text === null ? (
