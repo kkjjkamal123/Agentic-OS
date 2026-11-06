@@ -17,5 +17,9 @@ export function recordMission(m: Mission, workspacePath: string, home = BRAIN_HO
   };
   writeFileSync(join(dir, `${m.id}.json`), JSON.stringify(record, null, 2));
   const bin = join(home, 'bin', 'brain-sync');
-  if (existsSync(bin)) spawn(bin, ['sync', '--quiet'], { detached: true, stdio: 'ignore' }).unref();
+  if (!existsSync(bin)) return;
+  // A broken or non-executable wrapper must not take the app down with an unhandled 'error'.
+  const child = spawn(bin, ['sync', '--quiet'], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
 }

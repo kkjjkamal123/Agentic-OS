@@ -1,10 +1,10 @@
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Mission, RunSpec, TestState } from '@shared/missions';
 import { agentEnv } from '../env';
 import { runInTerminal, shellQuote } from '../terminalApp';
-import { runSandboxed } from '../tools/sandbox';
+import { profileFile, runSandboxed } from '../tools/sandbox';
 import type { TerminalFeed } from '../tools/terminal';
 
 const START_TIMEOUT_MS = 45_000;
@@ -43,9 +43,11 @@ export function describeRun(run: RunSpec): string {
 }
 
 const inside = (root: string, rel: string) => {
-  const p = join(root, rel);
-  return p.startsWith(root) ? p : null;
+  const p = resolve(root, rel);
+  return p === root || p.startsWith(root + sep) ? p : null;
 };
+
+const isAppBundle = (p: string) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true && existsSync(join(p, 'Contents', 'MacOS'));
 
 export class Launcher {
   private live = new Map<string, { abort: AbortController; view?: { close(): void } }>();
@@ -56,23 +58,26 @@ export class Launcher {
   }
 
   /** Part of verification: the product must actually start, not just compile. */
-  async check(run: RunSpec | undefined, root: string, sessionId: string): Promise<{ ok: true } | { ok: false; output: string }> {
+  async check(run: RunSpec | undefined, root: string, sessionId: string, signal?: AbortSignal): Promise<{ ok: true } | { ok: false; output: string }> {
     if (!run) return { ok: true };
     if (run.open) {
       const p = inside(root, run.open);
       if (!p || !existsSync(p)) return { ok: false, output: `The launch target ${run.open} does not exist after the build.` };
-      if (run.kind === 'macos-app' && !(statSync(p).isDirectory() && existsSync(join(p, 'Contents', 'MacOS')))) {
+      if (run.kind === 'macos-app' && !isAppBundle(p)) {
         return { ok: false, output: `${run.open} is not a runnable .app bundle (missing Contents/MacOS).` };
       }
       return run.kind === 'web' ? this.probe(pathToFileURL(p).href) : { ok: true };
     }
     if (run.kind === 'web' && run.start && run.url) {
       const abort = new AbortController();
+      const cancel = () => abort.abort();
+      signal?.addEventListener('abort', cancel, { once: true });
       const id = this.d.feed.start(sessionId, 'Launch check', root, run.start);
       const proc = runSandboxed(run.start, root, await agentEnv(), { signal: abort.signal, timeoutMs: START_TIMEOUT_MS + 5_000, onData: (c) => this.d.feed.append(id, c) });
       const up = await waitFor(run.url, abort.signal);
       const probed = up ? await this.probe(run.url) : null;
       abort.abort();
+      signal?.removeEventListener('abort', cancel);
       const r = await proc;
       this.d.feed.finish(id, up ? 0 : (r.exitCode ?? 1));
       return probed ?? { ok: false, output: `Started \`${run.start}\` but ${run.url} never responded.\n${r.output.slice(-4000)}` };
@@ -100,12 +105,16 @@ export class Launcher {
     if (run.kind === 'macos-app' && run.open) {
       const p = inside(root, run.open);
       if (!p || !existsSync(p)) return send('error', { message: `${run.open} was not found; the build may have failed.` });
+      // Only a real app bundle: opening any other file would hand it to whatever app claims it.
+      if (!isAppBundle(p)) return send('error', { message: `${run.open} is not a runnable .app bundle.` });
       await this.d.openApp(p);
       return send('running', { message: `Launched ${run.open}` });
     }
     if (run.kind === 'cli' && run.start) {
-      // CLI programs often need a keyboard: give them a real terminal.
-      await (this.d.terminal ?? runInTerminal)(`cd ${shellQuote(root)} && ${run.start}`);
+      // CLI programs often need a keyboard: give them a real terminal, with the same sandbox the
+      // checks ran in (writes stay inside the project, no access to sign-in tokens).
+      const confined = `/usr/bin/sandbox-exec -f ${shellQuote(profileFile(root))} /bin/zsh -c ${shellQuote(run.start)}`;
+      await (this.d.terminal ?? runInTerminal)(`cd ${shellQuote(root)} && ${confined}`);
       return send('running', { message: 'Opened in Terminal' });
     }
     if (run.start && run.url) {
@@ -122,6 +131,8 @@ export class Launcher {
         }
       });
       if (!(await waitFor(run.url, abort.signal))) {
+        // Stop was pressed while it started: that already reported 'stopped'.
+        if (abort.signal.aborted) return;
         this.stop(m.id);
         return send('error', { message: `${run.url} did not respond within ${START_TIMEOUT_MS / 1000}s. See Terminal for the output.` });
       }

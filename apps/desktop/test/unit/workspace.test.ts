@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -21,6 +21,11 @@ describe('Workspaces', () => {
     expect(ws.read(w.id, 'index.html').text).toBe('<h1>hi</h1>\n');
     expect(await ws.diff(w.id)).toContain('+<h1>hi</h1>');
     expect(() => ws.read(w.id, '../../etc/passwd')).toThrow(/escapes/);
+    // A symlink an agent left behind can't be used to read outside the project.
+    const outside = join(tmp(), 'secret.txt');
+    writeFileSync(outside, 'private');
+    symlinkSync(outside, join(w.path, 'link.txt'));
+    expect(() => ws.read(w.id, 'link.txt')).toThrow(/escapes/);
     expect(ws.list().map((x) => x.id)).toEqual([w.id]);
   });
 

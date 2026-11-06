@@ -10,13 +10,13 @@ export const QualitySchema = z.enum(['saver', 'balanced', 'max']);
 
 export const SettingsSchema = z.object({
   theme: ThemeSchema,
-  workspaceRoot: z.string().min(1),
+  workspaceRoot: z.string().trim().min(1).refine((p) => p.startsWith('/'), 'must be a full path like /Users/you/AgenticOS'),
   approvalMode: ApprovalModeSchema,
   quality: QualitySchema,
   missionTokenBudget: z.number('must be a number').int('must be a whole number').min(0, 'must be 0 or more').max(100_000, 'must be 100,000 or less'),
   maxParallelAgents: z.number('must be a number').int('must be a whole number').min(1, 'must be at least 1').max(16, 'must be 16 or fewer'),
   ollamaBaseUrl: z.string().url('must be a URL like http://127.0.0.1:11434'),
-  brainVault: z.string(),
+  brainVault: z.string().trim().refine((p) => !p || p.startsWith('/'), 'must be a full path like /Users/you/Obsidian/Brain'),
   recordToBrain: z.boolean(),
 });
 

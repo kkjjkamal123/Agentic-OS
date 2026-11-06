@@ -102,6 +102,16 @@ describe('Test button', () => {
     await l.test(mission({ kind: 'macos-app', open: 'Hangman.app' }), root);
     expect(opened[0]).toBe(join(root, 'Hangman.app'));
     await l.test(mission({ kind: 'cli', start: 'python3 hangman.py' }), root);
-    expect(terminal).toHaveBeenCalledWith(expect.stringMatching(/^cd '.*' && python3 hangman\.py$/));
+    expect(terminal).toHaveBeenCalledWith(expect.stringMatching(/^cd '.*' && \/usr\/bin\/sandbox-exec -f '.*\.sb' \/bin\/zsh -c 'python3 hangman\.py'$/));
+  });
+
+  it('never opens a non-bundle file or anything outside the project as a Mac app', async () => {
+    const root = tmp();
+    writeFileSync(join(root, 'run.command'), 'echo hi');
+    const { l, opened, states } = setup();
+    await l.test(mission({ kind: 'macos-app', open: 'run.command' }), root);
+    await l.test(mission({ kind: 'macos-app', open: `../${root.split('/').pop()}-evil/X.app` }), root);
+    expect(opened).toEqual([]);
+    expect(states.filter((s) => s.state === 'error')).toHaveLength(2);
   });
 });

@@ -67,6 +67,7 @@ export function commandPaths(command: string, root: string): string[] {
   return [...out];
 }
 
+const SECRET_REASON = 'Touches private credentials';
 const inside = (p: string, root: string) => p === root || p.startsWith(root + sep);
 const isSensitive = (p: string) => SENSITIVE.some((s) => inside(p, s));
 
@@ -86,7 +87,7 @@ export function decide(action: GateAction, root: string, mode: ApprovalMode): Ve
     }
   }
   const secret = paths.find(isSensitive) ?? (cmd && SENSITIVE.find((s) => cmd.includes(s) || cmd.includes(s.replace(HOME, '~'))));
-  if (secret) return { decision: 'ask', reason: `Touches private credentials (${secret.replace(HOME, '~')})` };
+  if (secret) return { decision: 'ask', reason: `${SECRET_REASON} (${secret.replace(HOME, '~')})` };
   if (mode === 'yolo') return { decision: 'allow' };
 
   const outside = paths.find((p) => !inside(p, root));
@@ -102,8 +103,13 @@ export function decide(action: GateAction, root: string, mode: ApprovalMode): Ve
 }
 
 // "Allow for this session" covers the same kind of action with the same program or folder.
+// A chained or substituted command could hide anything after the granted prefix, so it only
+// matches itself exactly.
+const COMPOUND = /[;&|`\n]|\$\(|>\(|<\(/;
+
 export function grantKey(a: GateAction): string {
-  if (a.command) return `${a.kind}:${a.command.trim().split(/\s+/).slice(0, 2).join(' ')}`;
+  const cmd = a.command?.trim();
+  if (cmd) return COMPOUND.test(cmd) ? `${a.kind}:=${cmd}` : `${a.kind}:${cmd.split(/\s+/).slice(0, 2).join(' ')}`;
   return `${a.kind}:${a.paths?.[0] ? dirname(a.paths[0]) : a.title ?? ''}`;
 }
 
@@ -131,7 +137,8 @@ export class Gate {
     const v = decide(action, root, this.d.mode());
     if (v.decision === 'allow') return true;
     if (v.decision === 'deny') return false;
-    if (this.grants.get(sessionId)?.has(grantKey(action))) return true;
+    // Credentials are asked about every time; "allow for session" never covers them.
+    if (!v.reason.startsWith(SECRET_REASON) && this.grants.get(sessionId)?.has(grantKey(action))) return true;
     const req: ApprovalRequest = { id: randomUUID(), sessionId, agent, action, reason: v.reason };
     return new Promise((resolveOk) => {
       this.pending.set(req.id, { req, resolve: resolveOk });

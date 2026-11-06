@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { DirEntry, Workspace } from '@shared/workspace';
 import type { Db } from '../store/db';
@@ -54,9 +54,18 @@ export class Workspaces {
     return w;
   }
 
+  // Agents can leave symlinks behind; the Files app must not follow one out of the project.
   private resolveIn(w: Workspace, rel: string): string {
     const abs = resolve(w.path, rel);
-    if (abs !== w.path && !abs.startsWith(w.path + sep)) throw new Error('Path escapes the workspace');
+    const within = (p: string, root: string) => p === root || p.startsWith(root + sep);
+    if (!within(abs, w.path)) throw new Error('Path escapes the workspace');
+    let real: string;
+    try {
+      real = realpathSync(abs);
+    } catch {
+      throw new Error('File not found');
+    }
+    if (!within(real, realpathSync(w.path))) throw new Error('Path escapes the workspace');
     return abs;
   }
 
