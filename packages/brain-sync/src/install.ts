@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,11 +23,28 @@ function which(cmd: string): string | null {
   }
 }
 
+const NODE_LINKS = ['/opt/homebrew/bin/node', '/usr/local/bin/node'];
+
+/**
+ * Homebrew runs node from a versioned Cellar path that disappears on the next `brew upgrade`;
+ * point at its stable bin symlink instead when that is the same binary.
+ */
+export function stableNode(exec = process.execPath, links = NODE_LINKS): string {
+  for (const link of links) {
+    try {
+      if (realpathSync(link) === realpathSync(exec)) return link;
+    } catch {
+      // not installed there
+    }
+  }
+  return exec;
+}
+
 /** A space-free launcher so hooks/launchd never have to quote the repo path. */
 function writeWrapper(cfg: Config): string {
   const p = wrapperPath(cfg);
   mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, `#!/bin/sh\nexec "${process.execPath}" --disable-warning=ExperimentalWarning "${CLI}" "$@"\n`);
+  writeFileSync(p, `#!/bin/sh\nexec "${stableNode()}" --disable-warning=ExperimentalWarning "${CLI}" "$@"\n`);
   chmodSync(p, 0o755);
   return p;
 }
@@ -96,7 +113,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export function installLaunchAgent(cfg: Config): string {
   const logs = join(cfg.home, 'logs');
   mkdirSync(logs, { recursive: true });
-  const path = [dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+  const path = [dirname(stableNode()), '/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
