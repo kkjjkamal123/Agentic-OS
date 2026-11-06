@@ -22,6 +22,10 @@ test.describe('desktop shell', () => {
       await expect(page.getByRole('navigation', { name: 'Dock' }).getByRole('button', { name })).toBeVisible();
     }
     expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
+    // The built page carries its own CSP: file:// responses have no headers to add one to.
+    const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content'));
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'none'");
     await shot('01-desktop');
   });
 

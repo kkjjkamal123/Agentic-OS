@@ -1,12 +1,14 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, nativeTheme, Notification, safeStorage, session, shell } from 'electron';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow, nativeTheme, Notification, safeStorage, session, shell, type Session } from 'electron';
 import { defaultSettings } from '@shared/settings';
 import { Accounts } from './accounts';
 import { Catalog } from './agents/catalog';
 import { AgentManager } from './agents/manager';
 import { loadPolicies } from './agents/policies';
-import { broadcast, registerIpc } from './ipc';
+import { broadcast, registerIpc, setMainWindow } from './ipc';
 import { recordMission } from './missions/brain';
 import { Launcher } from './missions/launcher';
 import { probePage } from './missions/probe';
@@ -47,16 +49,30 @@ function encryptor(): Encryptor {
   };
 }
 
+// The one window that runs our UI (preview and probe windows run agent-built code and never get IPC).
+let mainWindow: BrowserWindow | null = null;
+const main = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+
+function showMain() {
+  const w = main();
+  if (!w) return void (app.isReady() && createWindow());
+  if (w.isMinimized()) w.restore();
+  w.show();
+  w.focus();
+}
+
+// Agent-built pages and our own UI never need camera, mic, location, notifications or the like.
+function denyPermissions(s: Session) {
+  s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  s.setPermissionCheckHandler(() => false);
+}
+
 // Only when you're elsewhere: a finished mission or a pending approval is worth one banner.
 function notify(title: string, body: string) {
-  const w = BrowserWindow.getAllWindows()[0];
+  const w = main();
   if (!Notification.isSupported() || w?.isFocused()) return;
   const n = new Notification({ title, body, silent: false });
-  n.on('click', () => {
-    if (w?.isMinimized()) w.restore();
-    w?.show();
-    w?.focus();
-  });
+  n.on('click', showMain);
   n.show();
 }
 
@@ -69,13 +85,26 @@ function previewWindow(url: string, title: string, onClose: () => void) {
     backgroundColor: '#ffffff',
     webPreferences: { partition: 'preview', sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
-  const origin = url.startsWith('file:') ? 'file:' : new URL(url).origin;
+  // A static page may move between its own files; a served one stays on its own origin.
+  const fileDir = url.startsWith('file:') ? dirname(fileURLToPath(url)) : null;
+  const origin = fileDir ? null : new URL(url).origin;
+  const allowed = (u: string) => {
+    try {
+      if (fileDir) return u.startsWith('file:') && (fileURLToPath(u) + '/').startsWith(fileDir + '/');
+      return new URL(u).origin === origin;
+    } catch {
+      return false;
+    }
+  };
   win.webContents.setWindowOpenHandler(({ url: u }) => {
     if (u.startsWith('https://')) void shell.openExternal(u);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, u) => {
-    if (!(origin === 'file:' ? u.startsWith('file:') : u.startsWith(origin))) e.preventDefault();
+    if (!allowed(u)) e.preventDefault();
+  });
+  win.webContents.on('will-redirect', (e, u) => {
+    if (!allowed(u)) e.preventDefault();
   });
   win.on('closed', onClose);
   void win.loadURL(url);
@@ -111,6 +140,14 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (!(devUrl && url.startsWith(devUrl))) e.preventDefault();
   });
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
+  win.on('closed', () => {
+    if (mainWindow !== win) return;
+    mainWindow = null;
+    setMainWindow(null);
+  });
+  mainWindow = win;
+  setMainWindow(win);
 
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
@@ -120,20 +157,18 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const w = BrowserWindow.getAllWindows()[0];
-    if (w) {
-      if (w.isMinimized()) w.restore();
-      w.focus();
-    }
-  });
+  app.on('second-instance', showMain);
 
   void app.whenReady().then(() => {
     if (!isDev) {
+      // Belt and braces: the built index.html also carries this CSP as a meta tag, since
+      // file:// responses have no headers to rewrite.
       session.defaultSession.webRequest.onHeadersReceived((d, cb) =>
         cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': [CSP] } }),
       );
     }
+    for (const p of ['preview', 'probe']) denyPermissions(session.fromPartition(p));
+    denyPermissions(session.defaultSession);
 
     const db = openDb(join(app.getPath('userData'), 'agentic-os.db'));
     const defaults = defaultSettings(homedir());
@@ -158,7 +193,7 @@ if (!app.requestSingleInstanceLock()) {
         notify(`${req.agent} needs your approval`, req.action.command ?? req.reason);
         broadcast('approvals:changed', gate.list());
         app.dock?.setBadge(String(gate.list().length));
-        BrowserWindow.getAllWindows()[0]?.flashFrame(true);
+        main()?.flashFrame(true);
       },
       resolved: (_id, left) => {
         broadcast('approvals:changed', gate.list());
@@ -201,10 +236,10 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc({ settings, secrets, accounts, catalog, agents, workspaces, gate, feed, missions, launcher, connectivity, encryption: enc.kind });
     createWindow();
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
-    });
+    // Preview windows may still be open; the dock icon always brings Agentic OS itself back.
+    app.on('activate', showMain);
     app.on('will-quit', () => {
+      missions.shutdown();
       launcher.stopAll();
       agents.stopAll();
       db.close();

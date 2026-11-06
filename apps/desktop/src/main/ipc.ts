@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import { statSync } from 'node:fs';
 import { ACCOUNTS } from '@shared/accounts';
@@ -49,9 +49,28 @@ const HttpsUrl = z.string().url().refine((u) => u.startsWith('https://'), 'only 
 
 const runtimesForSecret = (id: string) => RUNTIME_IDS.filter((r) => 'secret' in RUNTIMES[r] && (RUNTIMES[r] as { secret: string }).secret === id);
 
-export function broadcast<E extends keyof AosEvents>(event: E, payload: AosEvents[E]) {
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
+let mainWindow: BrowserWindow | null = null;
+
+/** Only our own UI window hears events; preview windows run agent-built code. */
+export function setMainWindow(w: BrowserWindow | null) {
+  mainWindow = w;
 }
+
+export function broadcast<E extends keyof AosEvents>(event: E, payload: AosEvents[E]) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(event, payload);
+}
+
+// Only the main window's top frame may call in: never a preview, probe, iframe or navigated page.
+function trusted(e: IpcMainInvokeEvent): boolean {
+  if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return false;
+  const url = e.senderFrame?.url ?? '';
+  if (e.senderFrame && e.senderFrame !== e.sender.mainFrame) return false;
+  const dev = process.env.ELECTRON_RENDERER_URL;
+  return url.startsWith('file:') || (!!dev && url.startsWith(dev));
+}
+
+// Folders that are really apps, installers or plug-ins: "opening" them would run code.
+const BUNDLE = /\.(app|bundle|pkg|mpkg|prefpane|workflow|action|saver|kext|plugin|appex|qlgenerator|mdimporter|xpc|framework)\/?$/i;
 
 /** Registers every channel in the contract. Inputs from the renderer are untrusted: validate. */
 export function registerIpc(s: Services) {
@@ -101,7 +120,10 @@ export function registerIpc(s: Services) {
       tree: async (id, rel) => s.workspaces.tree(IdArg.parse(id), RelPathSchema.parse(rel ?? '')),
       read: async (id, rel) => s.workspaces.read(IdArg.parse(id), RelPathSchema.parse(rel)),
       diff: async (id) => s.workspaces.diff(IdArg.parse(id)),
-      reveal: async (id) => void (await shell.openPath(s.workspaces.get(IdArg.parse(id)).path)),
+      reveal: async (id) => {
+        const err = await shell.openPath(s.workspaces.get(IdArg.parse(id)).path);
+        if (err) throw new Error(err);
+      },
       openTerminal: async (id) => runInTerminal(`cd ${shellQuote(s.workspaces.get(IdArg.parse(id)).path)}`),
     },
     missions: {
@@ -140,7 +162,7 @@ export function registerIpc(s: Services) {
     },
     system: {
       chooseDirectory: async (defaultPath) => {
-        const win = BrowserWindow.getFocusedWindow();
+        const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
         const opts = { defaultPath: defaultPath ? PathArg.parse(defaultPath) : undefined, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
         const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
         return r.canceled ? null : (r.filePaths[0] ?? null);
@@ -149,6 +171,7 @@ export function registerIpc(s: Services) {
       openPath: async (path) => {
         const p = PathArg.parse(path);
         if (!statSync(p, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Only folders can be opened');
+        if (BUNDLE.test(p)) return shell.showItemInFolder(p);
         const err = await shell.openPath(p);
         if (err) throw new Error(err);
       },
@@ -159,7 +182,10 @@ export function registerIpc(s: Services) {
   for (const [ns, methods] of Object.entries(handlers)) {
     for (const [method, fn] of Object.entries(methods as Record<string, (...a: unknown[]) => Promise<unknown>>)) {
       const channel = `${ns}:${method}` as Channel;
-      ipcMain.handle(channel, (_e, ...args) => fn(...args));
+      ipcMain.handle(channel, (e, ...args) => {
+        if (!trusted(e)) throw new Error('Untrusted sender');
+        return fn(...args);
+      });
     }
   }
 

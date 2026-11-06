@@ -25,6 +25,8 @@ test('a mission plans, builds in parallel, reviews, checks and ships', async () 
   await mc.getByRole('button', { name: 'Test', exact: true }).click();
   const win = await preview;
   await expect(win.getByRole('heading', { name: 'Fake app is live' })).toBeVisible();
+  // Agent-built code gets no bridge into the OS.
+  expect(await win.evaluate(() => typeof (window as unknown as { aos?: unknown }).aos)).toBe('undefined');
   await expect(mc.getByRole('button', { name: 'Stop' })).toBeVisible();
   await mc.getByRole('button', { name: 'Stop' }).click();
   await expect(mc.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
