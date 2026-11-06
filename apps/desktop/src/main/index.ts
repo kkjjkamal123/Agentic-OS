@@ -25,7 +25,8 @@ import { SettingsStore } from './store/settings';
 if (process.env.AOS_USER_DATA) app.setPath('userData', process.env.AOS_USER_DATA);
 
 const isDev = !app.isPackaged;
-const devUrl = process.env.ELECTRON_RENDERER_URL;
+// Only dev builds load the Vite server; a packaged app never takes its UI from an env-chosen URL.
+const devUrl = isDev ? process.env.ELECTRON_RENDERER_URL || undefined : undefined;
 
 const CSP = [
   "default-src 'self'",
@@ -233,7 +234,7 @@ if (!app.requestSingleInstanceLock()) {
       record: (m, path) => settings.get().recordToBrain && !fakeAgent && recordMission(m, path),
     });
     missions.recoverInterrupted();
-    registerIpc({ settings, secrets, accounts, catalog, agents, workspaces, gate, feed, missions, launcher, connectivity, encryption: enc.kind });
+    registerIpc({ devUrl, settings, secrets, accounts, catalog, agents, workspaces, gate, feed, missions, launcher, connectivity, encryption: enc.kind });
     createWindow();
 
     // Preview windows may still be open; the dock icon always brings Agentic OS itself back.

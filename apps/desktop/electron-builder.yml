@@ -1,6 +1,10 @@
 appId: app.agentic-os
 productName: Agentic OS
 electronVersion: 44.4.5
+# CFBundleVersion; bump with every release (CFBundleShortVersionString comes from package.json).
+buildVersion: "2"
+# Local builds only: never upload to GitHub releases or anywhere else.
+publish: null
 directories:
   output: dist
   buildResources: build

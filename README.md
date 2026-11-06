@@ -119,14 +119,15 @@ The screenshots above (except Mission Control) were taken by that e2e run, drivi
 2. **Mission Control** (the first icon in the dock) is the main place to work. Type what you want built and press **Launch mission**. The "Your agents" card shows which subscriptions are ready. Click **Sign in…** for any that aren't.
 3. While it runs, each task shows which model is coding and which is reviewing. **Terminal** shows every command that runs, and **Files** shows the code and the diffs.
 4. If something risky or outside the project needs your OK, a card pops up top-right. Everything else runs on its own.
-5. When it's done, click **▶ Test** to try the finished product live. Web apps open in a preview window, with their dev server started for you if they need one. Mac apps launch directly, and command-line tools open in Terminal. **Stop** shuts it down. The "What's being built" card shows the product, stack, how it runs, how long it took and the project size. Click a task to see its spec and acceptance criteria. If a mission failed, **Run again** continues from what was already built.
+5. When it's done, click **▶ Test** to try the finished product live. Web apps open in a preview window, with their dev server started for you if they need one. Mac apps launch directly, and command-line tools open in Terminal, inside the same sandbox the checks ran in. **Stop** shuts it down. The "What's being built" card shows the product, stack, how it runs, how long it took and the project size. Click a task to see its spec and acceptance criteria. If a mission failed, **Run again** continues from what was already built.
 6. The **Agents** window is for chatting with one model directly. It isn't needed for missions.
 
 **Refine and recover:**
 - **Ask for changes.** Under a finished mission, describe a change ("add a hint button"). The planner sees the existing product and plans only what changes; the result keeps the same Test button. **Undo** puts the project back to the version before the newest change (saved as a new commit, so nothing is lost).
 - **Pause / Resume.** Pause stops after the agents' current step. No tokens are used while paused.
 - **Internet drops.** The mission pauses instead of failing or burning through fallback models, and you get a notification. It resumes by itself the moment macOS reports the network is back, retrying the same task on the same model from the files already written. **Resume now** retries immediately.
-- **Crashes and restarts.** A mission interrupted by quitting, a failure or Cancel can be **Resumed**. Finished tasks are kept and only the rest is redone.
+- **Crashes and restarts.** A mission interrupted by quitting, a failure or Cancel can be **Resumed**. Finished tasks are kept and only the rest is redone. Cancel also stops a running build or test command at once.
+- **One mission per project at a time.** A second mission, change request, Resume or Undo in a workspace that is busy is refused until the running one finishes or is cancelled, so two runs never merge into the same repository at once.
 
 Products are graphical by default: a game or app becomes a polished web app (plain HTML, CSS and JS, with no build step) unless you ask for a CLI or a native Mac app. Verification doesn't stop at a passing build. The product must actually launch (its entry file must exist, or its server must answer). Web apps are then opened off-screen once, and any script error, missing file or blank page is sent back to the fixer, just as a user would have hit it.
 
@@ -167,7 +168,8 @@ Requires Node ≥ 24 on macOS. npm 11 blocks install scripts by default. Only `e
 - `src/main/`: the kernel. `store/db.ts` uses the SQLite built into Node (`node:sqlite`, so no native rebuilds) and append-only migrations. `store/settings.ts` holds validated settings. `store/secrets.ts` holds API keys encrypted with Electron `safeStorage` (a Keychain-held key). The plaintext never crosses IPC. `ipc.ts` validates every renderer call.
 - `src/shared/ipc.ts`: the one typed contract. The preload builds `window.aos` from its channel list, so the UI and the main process can't drift apart.
 - `src/renderer/`: React 19, Tailwind 4 and zustand. The `shell/` folder has the window manager, dock and menu bar. The `apps/` folder has one component per OS app.
-- Security: `sandbox`, `contextIsolation`, no `nodeIntegration`, a CSP in production builds, no in-app navigation, and only https links open externally.
+- Security: `sandbox`, `contextIsolation`, no `nodeIntegration`, a CSP in production builds (a `<meta>` tag in the built `index.html`, because `file://` pages have no headers), no in-app navigation or webviews, all permission requests denied, and only https links open externally. IPC handlers answer only the main window's top frame, and events go only to it. Preview and probe windows, which run agent-built code, get no bridge.
+- Agent-run commands: Seatbelt confines writes to the workspace (plus caches and tmp) and blocks reads of `~/.ssh`, `~/.aws`, the Keychain and the agent CLIs' own sign-in tokens. Each command runs in its own process group, so a timeout, Stop or Cancel ends everything it started. "Allow for session" never covers chained commands (`;`, `&&`, `|`, `$(…)`) or anything that touches credentials.
 - Test hooks: `AOS_USER_DATA` points the app at an isolated profile. In dev builds only, `AOS_INSECURE_SECRETS=1` skips the Keychain for e2e runs.
 
 ### Agents (`src/main/agents`)

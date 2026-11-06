@@ -1,7 +1,7 @@
 {
   "name": "agentic-os-desktop",
   "productName": "Agentic OS",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A desktop OS where Claude, GPT, Gemini, local and CLI agents build projects together",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
-    "dist": "electron-vite build && electron-builder --mac",
-    "dist:dir": "electron-vite build && electron-builder --mac --dir"
+    "dist": "electron-vite build && electron-builder --mac --publish never",
+    "dist:dir": "electron-vite build && electron-builder --mac --dir --publish never"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

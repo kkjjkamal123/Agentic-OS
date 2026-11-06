@@ -35,6 +35,8 @@ export interface Services {
   launcher: Launcher;
   encryption: AppInfo['encryption'];
   connectivity: Connectivity;
+  /** The Vite dev server, in dev builds only. */
+  devUrl?: string;
 }
 
 const AccountArg = z.enum(ACCOUNTS.map((a) => a.id) as [string, ...string[]]);
@@ -61,11 +63,10 @@ export function broadcast<E extends keyof AosEvents>(event: E, payload: AosEvent
 }
 
 // Only the main window's top frame may call in: never a preview, probe, iframe or navigated page.
-function trusted(e: IpcMainInvokeEvent): boolean {
+function trusted(e: IpcMainInvokeEvent, dev: string | undefined): boolean {
   if (!mainWindow || mainWindow.isDestroyed() || e.sender !== mainWindow.webContents) return false;
   const url = e.senderFrame?.url ?? '';
   if (e.senderFrame && e.senderFrame !== e.sender.mainFrame) return false;
-  const dev = process.env.ELECTRON_RENDERER_URL;
   return url.startsWith('file:') || (!!dev && url.startsWith(dev));
 }
 
@@ -183,7 +184,7 @@ export function registerIpc(s: Services) {
     for (const [method, fn] of Object.entries(methods as Record<string, (...a: unknown[]) => Promise<unknown>>)) {
       const channel = `${ns}:${method}` as Channel;
       ipcMain.handle(channel, (e, ...args) => {
-        if (!trusted(e)) throw new Error('Untrusted sender');
+        if (!trusted(e, s.devUrl)) throw new Error('Untrusted sender');
         return fn(...args);
       });
     }

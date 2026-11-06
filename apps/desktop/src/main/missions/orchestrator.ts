@@ -126,7 +126,9 @@ export class Missions {
 
   /** Agents can't survive an app restart; merged tasks can. Resume picks up from there. */
   recoverInterrupted() {
-    for (const m of this.list()) {
+    // Every mission, not just the 50 the UI lists: an old interrupted one must not stay "running".
+    const rows = this.d.db.prepare(`SELECT data FROM missions WHERE json_extract(data, '$.status') IN (${[...ACTIVE].map(() => '?').join(', ')})`).all(...ACTIVE) as { data: string }[];
+    for (const m of rows.map((r) => JSON.parse(r.data) as Mission)) {
       if (!ACTIVE.has(m.status)) continue;
       m.status = 'failed';
       m.error = 'Interrupted: the app closed while this mission was running. Press Resume to continue from the finished tasks.';
