@@ -8,7 +8,7 @@ import { Accounts } from '../../src/main/accounts';
 import { Catalog } from '../../src/main/agents/catalog';
 import { AgentManager } from '../../src/main/agents/manager';
 import { Launcher } from '../../src/main/missions/launcher';
-import { extractJson, Missions } from '../../src/main/missions/orchestrator';
+import { extractJson, fallbackReport, Missions } from '../../src/main/missions/orchestrator';
 import type { Net } from '../../src/main/net';
 import { openDb } from '../../src/main/store/db';
 import { insecureDevEncryptor, SecretStore } from '../../src/main/store/secrets';
@@ -237,5 +237,53 @@ describe('Missions: pause, resume, follow-ups and undo', () => {
     expect(existsSync(join(ws.path, 't1.txt'))).toBe(true);
     expect(missions.get(child.id).undone).toBe(true);
     expect(await git(ws.path, ['log', '-1', '--format=%s'])).toMatch(/^Undo: Also add t3/);
+  }, 60_000);
+});
+
+describe('Missions: robustness', () => {
+  it('Cancel stops a running check command at once instead of waiting for it', async () => {
+    const { missions, finished } = setup();
+    const m0 = await missions.start({ goal: 'Make two files SLOWCHECK' });
+    await until(() => missions.get(m0.id).checks.some((c) => c.name === 'build'), 30_000);
+    await new Promise((r) => setTimeout(r, 200));
+    const t0 = Date.now();
+    missions.cancel(m0.id);
+    const m = await finished(m0.id);
+    expect(m.status).toBe('cancelled');
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  }, 60_000);
+
+  it('a second mission in a busy workspace is refused, and a double Resume runs once', async () => {
+    const { missions, events, finished } = setup();
+    const m0 = await missions.start({ goal: 'Make two files SLOWTASK' });
+    await expect(missions.start({ goal: 'Something else', workspaceId: m0.workspaceId })).rejects.toThrow(/already running/);
+    await until(() => missions.get(m0.id).tasks[0]?.status === 'done');
+    missions.cancel(m0.id);
+    await finished(m0.id);
+    await Promise.all([missions.resume(m0.id), missions.resume(m0.id)]);
+    const m = await finished(m0.id);
+    expect(m.status).toBe('done');
+    expect(m.resumes).toBe(1);
+    expect(events.filter((e) => e.text.startsWith('Resumed:'))).toHaveLength(1);
+  }, 60_000);
+
+  it('ships with a plain report when no model can write one', async () => {
+    const { missions, finished } = setup();
+    const agents = (missions as unknown as { d: { agents: AgentManager } }).d.agents;
+    const original = agents.candidates.bind(agents);
+    agents.candidates = (async (role: never, opts: never) => (role === 'summarize' ? [] : original(role, opts))) as never;
+    const m = await finished((await missions.start({ goal: 'Make two text files' })).id);
+    expect(m.status).toBe('done');
+    expect(m.report).toMatch(/## What you got\nA tiny page that shows two files\./);
+    expect(m.report).toMatch(/## Known gaps/);
+  }, 60_000);
+
+  it('Undo needs a recorded end state, and an undone mission cannot be resumed', async () => {
+    const { missions, finished } = setup();
+    const m = await finished((await missions.start({ goal: 'Make two text files' })).id);
+    await missions.undo(m.id);
+    await expect(missions.undo(m.id)).rejects.toThrow(/cannot be undone/);
+    await expect(missions.resume(m.id)).resolves.toMatchObject({ status: 'done' });
+    expect(fallbackReport({ ...m, checks: [] }, 'x')).toMatch(/No automated checks/);
   }, 60_000);
 });

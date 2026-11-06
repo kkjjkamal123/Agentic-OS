@@ -58,7 +58,7 @@ new AgentSideConnection(
             { id: 't1', title: 'Write t1', spec: 'Create t1.txt', deps: [], acceptance: ['t1.txt exists'] },
             { id: 't2', title: 'Write t2', spec: 'Create t2.txt', deps: ['t1'], acceptance: ['t2.txt exists'] },
           ],
-          verify: { build: 'test -f t1.txt', test: impossible ? 'exit 3' : 'test -f t1.txt && test -f t2.txt' },
+          verify: { build: 'test -f t1.txt', test: impossible ? 'exit 3' : text.includes('SLOWCHECK') ? 'sleep 30' : 'test -f t1.txt && test -f t2.txt' },
         }) + '\n```');
       }
       const task = text.match(/Your task \((t\d+)\)/);

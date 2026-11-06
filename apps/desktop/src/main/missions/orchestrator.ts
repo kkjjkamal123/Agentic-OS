@@ -76,8 +76,23 @@ interface Ctl {
   m: Mission;
   cancelled: boolean;
   pauseRequested: boolean;
+  /** Fires on Cancel (and app quit): stops check commands and launch checks mid-run. */
+  abort: AbortController;
   holding?: Promise<void>;
   wake?: () => void;
+}
+
+/** What the user still gets when the report writer is unavailable: the facts we already have. */
+export function fallbackReport(m: Mission, why: string): string {
+  const checks = m.checks.map((c) => `- ${c.name}: \`${c.command}\` → ${c.exitCode === 0 ? 'passed' : `exit ${c.exitCode ?? 'n/a'}`}`).join('\n') || '- No automated checks.';
+  const tasks = m.tasks.map((t) => `- ${t.title}: ${t.status}${t.handoff ? ` · ${t.handoff}` : ''}`).join('\n');
+  return [
+    `## What you got\n${m.product ?? m.goal}${m.summary ? `\n\n${m.summary}` : ''}`,
+    `## How to use it\nPress **Test** in Agentic OS to launch it.`,
+    `## Under the hood\n${m.stack ? `Stack: ${m.stack}\n` : ''}${tasks}`,
+    `## Checks\n${checks}`,
+    `## Known gaps\nThis summary was written without a model (${why.slice(0, 160)}).`,
+  ].join('\n\n');
 }
 
 export class Missions {
@@ -85,6 +100,8 @@ export class Missions {
   private ctl = new Map<string, Ctl>();
   private overBudget = new Map<string, string>();
   private mergeChain: Promise<unknown> = Promise.resolve();
+  private resuming = new Set<string>();
+  private closed = false;
 
   private net: Net;
 
@@ -120,12 +137,33 @@ export class Missions {
     }
   }
 
+  /** Two missions merging into one repository at once would trample each other's commits. */
+  private busy(workspaceId: string): boolean {
+    return [...this.ctl.values()].some((c) => c.m.workspaceId === workspaceId && !c.cancelled);
+  }
+
+  private assertIdle(workspaceId: string) {
+    if (this.busy(workspaceId)) throw new Error('A mission is already running in this workspace. Wait for it to finish, or cancel it first.');
+  }
+
+  /** App quit: stop everything and leave the stored state alone, so the next launch offers Resume. */
+  shutdown() {
+    this.closed = true;
+    for (const c of this.ctl.values()) {
+      c.cancelled = true;
+      c.abort.abort();
+      c.wake?.();
+    }
+  }
+
   async start(input: MissionStart): Promise<Mission> {
+    if (input.workspaceId) this.assertIdle(input.workspaceId);
+    const parent = input.parentId ? this.get(input.parentId) : undefined;
+    if (parent && input.workspaceId && parent.workspaceId !== input.workspaceId) throw new Error('A change request must run in the same workspace as the mission it changes.');
     const ws = input.workspaceId
       ? this.d.workspaces.get(input.workspaceId)
       : await this.d.workspaces.create(nameFromGoal(input.goal));
     if (!input.workspaceId) this.d.workspacesChanged();
-    const parent = input.parentId ? this.get(input.parentId) : undefined;
     const now = new Date().toISOString();
     const m: Mission = {
       id: randomUUID(), goal: input.goal, workspaceId: ws.id, workspaceName: ws.name, quality: input.quality ?? parent?.quality ?? this.d.settings.get().quality,
@@ -133,7 +171,7 @@ export class Missions {
       activeSessions: [], createdAt: now, updatedAt: now, parentId: parent?.id, baseCommit: await this.d.workspaces.head(ws.path).catch(() => undefined),
     };
     this.d.db.prepare('INSERT INTO missions (id, data, created_at, updated_at) VALUES (?, ?, ?, ?)').run(m.id, JSON.stringify(m), now, now);
-    this.ctl.set(m.id, { m, cancelled: false, pauseRequested: false });
+    this.ctl.set(m.id, { m, cancelled: false, pauseRequested: false, abort: new AbortController() });
     this.log(m, 'info', parent ? `Change request on "${parent.product ?? parent.goal}".` : `Mission started in workspace "${ws.name}" (${m.quality === 'max' ? 'max quality' : m.quality}).`);
     void this.run(m);
     return m;
@@ -165,9 +203,18 @@ export class Missions {
       return structuredClone(m);
     }
     const m = this.get(id);
-    if (ACTIVE.has(m.status) || m.status === 'done') return m;
+    // A double click must not start two runs of the same mission.
+    if (ACTIVE.has(m.status) || m.status === 'done' || this.resuming.has(id)) return m;
+    if (m.undone) throw new Error('This mission was undone. Start a new mission or change request instead.');
+    this.assertIdle(m.workspaceId);
     if (!m.tasks.length) return this.start({ goal: m.goal, workspaceId: m.workspaceId, quality: m.quality, parentId: m.parentId });
-    await this.d.workspaces.pruneMissionWorktrees(m.workspaceId, m.id.slice(0, 6));
+    this.resuming.add(id);
+    try {
+      await this.d.workspaces.pruneMissionWorktrees(m.workspaceId, m.id.slice(0, 6));
+    } finally {
+      this.resuming.delete(id);
+    }
+    this.assertIdle(m.workspaceId);
     m.resumes = (m.resumes ?? 0) + 1;
     m.status = 'building';
     m.stage = 'build';
@@ -178,7 +225,7 @@ export class Missions {
       if (t.status === 'done') continue;
       Object.assign(t, { status: 'queued', rounds: 0, note: undefined, handoff: undefined, sessionId: undefined, coder: undefined, reviewer: undefined });
     }
-    this.ctl.set(m.id, { m, cancelled: false, pauseRequested: false });
+    this.ctl.set(m.id, { m, cancelled: false, pauseRequested: false, abort: new AbortController() });
     this.log(m, 'info', `Resumed: ${m.tasks.filter((t) => t.status === 'done').length}/${m.tasks.length} tasks already done.`);
     this.save(m);
     void this.run(m);
@@ -188,10 +235,11 @@ export class Missions {
   /** Only the newest change on a project can be undone, so later work is never silently dropped. */
   async undo(id: string) {
     const m = this.get(id);
-    if (ACTIVE.has(m.status) || !m.baseCommit || m.undone) throw new Error('This mission cannot be undone.');
+    if (ACTIVE.has(m.status) || !m.baseCommit || !m.headCommit || m.undone) throw new Error('This mission cannot be undone.');
+    this.assertIdle(m.workspaceId);
     const ws = this.d.workspaces.get(m.workspaceId);
     const head = await this.d.workspaces.head(ws.path);
-    if (m.headCommit && head !== m.headCommit) throw new Error('Newer changes were made after this mission. Undo those first.');
+    if (head !== m.headCommit) throw new Error('Newer changes were made after this mission. Undo those first.');
     await this.d.workspaces.restore(ws.path, m.baseCommit, `Undo: ${m.goal.slice(0, 60)}`);
     m.undone = true;
     this.log(m, 'info', 'Undone: the project is back to how it was before this mission.');
@@ -202,6 +250,7 @@ export class Missions {
     const c = this.ctl.get(id);
     if (!c) return;
     c.cancelled = true;
+    c.abort.abort();
     c.wake?.();
     const m = c.m;
     for (const s of m.activeSessions) {
@@ -212,12 +261,14 @@ export class Missions {
   }
 
   private save(m: Mission) {
+    if (this.closed) return;
     m.updatedAt = new Date().toISOString();
     this.d.db.prepare('UPDATE missions SET data = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(m), m.updatedAt, m.id);
     this.d.send(structuredClone(m));
   }
 
   private log(m: Mission, kind: MissionEvent['kind'], text: string) {
+    if (this.closed) return;
     const e: MissionEvent = { missionId: m.id, ts: Date.now(), kind, text };
     this.d.db.prepare('INSERT INTO mission_events (mission_id, ts, kind, text) VALUES (?, ?, ?, ?)').run(e.missionId, e.ts, e.kind, e.text);
     this.d.event(e);
@@ -246,7 +297,16 @@ export class Missions {
         this.log(m, 'info', offline ? 'Connection lost. Paused; resumes by itself when you are back online, or press Resume.' : 'Paused. Press Resume to continue.');
         this.save(m);
         if (offline) await this.net.waitOnline(ac.signal);
-        else if (c.pauseRequested) await new Promise((r) => ac.signal.addEventListener('abort', r));
+        // A Pause pressed while offline still holds once the connection is back.
+        while (c.pauseRequested && !c.cancelled) {
+          if (m.pause?.reason !== 'user') {
+            m.pause = { reason: 'user', since: new Date().toISOString() };
+            this.save(m);
+          }
+          const wait = new AbortController();
+          c.wake = () => wait.abort();
+          await new Promise((r) => wait.signal.addEventListener('abort', r, { once: true }));
+        }
         c.wake = c.holding = undefined;
         c.pauseRequested = false;
         m.status = from;
@@ -322,7 +382,16 @@ export class Missions {
       }
       m.activeSessions.push(info.id);
       this.save(m);
-      const reply = await this.d.agents.ask(info.id, prompt);
+      // Cancelled while the agent was starting: don't spend a turn on it.
+      this.check(m);
+      let reply: Reply;
+      try {
+        reply = await this.d.agents.ask(info.id, prompt);
+      } catch (e) {
+        // Cancel stops the session under us; report that as a cancel, not a task failure.
+        this.check(m);
+        throw e;
+      }
       this.addUsage(m, reply);
       this.check(m);
       if (drops < MAX_DROPS && (await this.offline(reply.error))) {
@@ -372,9 +441,16 @@ export class Missions {
       this.save(m);
       const ws = this.d.workspaces.get(m.workspaceId);
       await this.d.workspaces.commitAll(ws.path, `Mission: ${m.goal.slice(0, 60)}`);
-      const { info, reply } = await this.askBest(m, 'summarize', ws.path, shipPrompt(m), { readOnly: true });
-      this.stopSession(m, info.id);
-      m.report = reply.text.trim();
+      // The product is built: a missing report writer must not turn that into a failed mission.
+      try {
+        const { info, reply } = await this.askBest(m, 'summarize', ws.path, shipPrompt(m), { readOnly: true });
+        this.stopSession(m, info.id);
+        m.report = reply.text.trim() || fallbackReport(m, reply.error ?? 'empty reply');
+      } catch (e) {
+        if (e instanceof Cancelled) throw e;
+        this.log(m, 'error', `Ship report: ${(e as Error).message}`);
+        m.report = fallbackReport(m, (e as Error).message);
+      }
       m.stats = await this.d.workspaces.stats(ws.path);
       m.headCommit = await this.d.workspaces.head(ws.path);
       m.finishedAt = new Date().toISOString();
@@ -397,7 +473,7 @@ export class Missions {
       this.save(m);
       this.ctl.delete(m.id);
       try {
-        this.d.record?.(m, this.d.workspaces.get(m.workspaceId).path);
+        if (!this.closed) this.d.record?.(m, this.d.workspaces.get(m.workspaceId).path);
       } catch {}
     }
   }
@@ -562,66 +638,73 @@ export class Missions {
       const brief = codePrompt(m.goal, m.summary ?? '', t, files, conflictNote, teamBrief(m, t), handoffBrief(m, t.deps));
       const { info, reply } = await this.askBest(m, 'code', wt, brief, { complexity: t.complexity, prefer: t.plannedCoder });
       let coderId = info.id;
-      t.coder = info.ref;
-      t.sessionId = info.id;
-      this.log(m, 'task', `${t.title} (${t.complexity}) → ${info.ref.runtime}/${info.ref.model}, ${info.effort} effort`);
-      if (reply.error) {
-        this.stopSession(m, info.id);
-        await this.d.workspaces.removeWorktree(m.workspaceId, branch);
-        throw new Error(`Coder failed: ${reply.error}`);
-      }
-      await this.postHandoff(m, t, wt, base, reply.text);
+      try {
+        t.coder = info.ref;
+        t.sessionId = info.id;
+        this.log(m, 'task', `${t.title} (${t.complexity}) → ${info.ref.runtime}/${info.ref.model}, ${info.effort} effort`);
+        if (reply.error) {
+          this.stopSession(m, info.id);
+          await this.d.workspaces.removeWorktree(m.workspaceId, branch);
+          throw new Error(`Coder failed: ${reply.error}`);
+        }
+        await this.postHandoff(m, t, wt, base, reply.text);
 
-      const level = LEVEL[m.quality];
-      const reviewRounds = t.complexity === 'light' && !level.reviewLight ? 0 : level.reviewRounds;
-      for (let round = 0; round < reviewRounds; round++) {
-        const diff = await this.d.workspaces.diffSince(wt, base);
-        if (!diff.trim()) {
-          const last = reply.text.trim().split('\n').pop()?.slice(0, 300) ?? '';
-          t.note = `No files changed. Coder said: ${last || '(nothing)'}`;
-          this.log(m, 'task', `${t.title}: ${t.note}`);
-          break;
-        }
-        t.status = 'reviewing';
-        this.save(m);
-        const planned = t.plannedReviewer && vendorOf(t.plannedReviewer) !== vendorOf(t.coder) ? t.plannedReviewer : undefined;
-        const rv = await this.askBest(m, 'review', wt, reviewPrompt(t, diff), { avoidVendor: vendorOf(t.coder), readOnly: true, prefer: planned });
-        t.reviewer = rv.info.ref;
-        this.stopSession(m, rv.info.id);
-        const verdict = ReviewSchema.safeParse(extractJson(rv.reply.text));
-        if (!verdict.success) {
-          this.log(m, 'review', `${t.title}: review by ${rv.info.ref.model} was unreadable; tests will decide.`);
-          break;
-        }
-        if (verdict.data.approve || !verdict.data.issues.length) {
-          this.log(m, 'review', `${t.title}: approved by ${rv.info.ref.model}.`);
-          break;
-        }
-        this.log(m, 'review', `${t.title}: ${rv.info.ref.model} requested ${verdict.data.issues.length} fix(es).`);
-        t.status = 'fixing';
-        t.rounds++;
-        this.save(m);
-        const fix = await this.d.agents.ask(coderId, fixReviewPrompt(verdict.data.issues));
-        this.addUsage(m, fix);
-        let fixText = fix.text;
-        const dropped = await this.offline(fix.error);
-        if (fix.error && (dropped || shouldSwitch(fix.error))) {
-          // Coder lost the connection or hit a limit mid-task: pick up the same files and the same fixes.
-          this.stopSession(m, coderId);
-          if (dropped) await this.hold(m, true);
-          const next = await this.askBest(m, 'code', wt, takeoverPrompt(fix.error.slice(0, 120), `${brief}\n\n${fixReviewPrompt(verdict.data.issues)}`), {
-            complexity: t.complexity,
-            ...(dropped ? { prefer: t.coder } : { exclude: new Set([`${t.coder.runtime}|${t.coder.model}`]) }),
+        const level = LEVEL[m.quality];
+        const reviewRounds = t.complexity === 'light' && !level.reviewLight ? 0 : level.reviewRounds;
+        for (let round = 0; round < reviewRounds; round++) {
+          const diff = await this.d.workspaces.diffSince(wt, base);
+          if (!diff.trim()) {
+            const last = reply.text.trim().split('\n').pop()?.slice(0, 300) ?? '';
+            t.note = `No files changed. Coder said: ${last || '(nothing)'}`;
+            this.log(m, 'task', `${t.title}: ${t.note}`);
+            break;
+          }
+          t.status = 'reviewing';
+          this.save(m);
+          const planned = t.plannedReviewer && vendorOf(t.plannedReviewer) !== vendorOf(t.coder) ? t.plannedReviewer : undefined;
+          const rv = await this.askBest(m, 'review', wt, reviewPrompt(t, diff), { avoidVendor: vendorOf(t.coder), readOnly: true, prefer: planned });
+          t.reviewer = rv.info.ref;
+          this.stopSession(m, rv.info.id);
+          const verdict = ReviewSchema.safeParse(extractJson(rv.reply.text));
+          if (!verdict.success) {
+            this.log(m, 'review', `${t.title}: review by ${rv.info.ref.model} was unreadable; tests will decide.`);
+            break;
+          }
+          if (verdict.data.approve || !verdict.data.issues.length) {
+            this.log(m, 'review', `${t.title}: approved by ${rv.info.ref.model}.`);
+            break;
+          }
+          this.log(m, 'review', `${t.title}: ${rv.info.ref.model} requested ${verdict.data.issues.length} fix(es).`);
+          t.status = 'fixing';
+          t.rounds++;
+          this.save(m);
+          const fix = await this.d.agents.ask(coderId, fixReviewPrompt(verdict.data.issues)).catch((e) => {
+            this.check(m);
+            throw e;
           });
-          this.log(m, 'switch', `${t.title}: ${t.coder.model} stopped (${fix.error.slice(0, 80)}); ${next.info.ref.model} took over.`);
-          coderId = next.info.id;
-          t.coder = next.info.ref;
-          t.sessionId = next.info.id;
-          fixText = next.reply.text;
+          this.addUsage(m, fix);
+          let fixText = fix.text;
+          const dropped = await this.offline(fix.error);
+          if (fix.error && (dropped || shouldSwitch(fix.error))) {
+            // Coder lost the connection or hit a limit mid-task: pick up the same files and the same fixes.
+            this.stopSession(m, coderId);
+            if (dropped) await this.hold(m, true);
+            const next = await this.askBest(m, 'code', wt, takeoverPrompt(fix.error.slice(0, 120), `${brief}\n\n${fixReviewPrompt(verdict.data.issues)}`), {
+              complexity: t.complexity,
+              ...(dropped ? { prefer: t.coder } : { exclude: new Set([`${t.coder.runtime}|${t.coder.model}`]) }),
+            });
+            this.log(m, 'switch', `${t.title}: ${t.coder.model} stopped (${fix.error.slice(0, 80)}); ${next.info.ref.model} took over.`);
+            coderId = next.info.id;
+            t.coder = next.info.ref;
+            t.sessionId = next.info.id;
+            fixText = next.reply.text;
+          }
+          await this.postHandoff(m, t, wt, base, fixText);
         }
-        await this.postHandoff(m, t, wt, base, fixText);
+      } finally {
+        // Also when review or a takeover fails: an idle coder must not linger until the mission ends.
+        this.stopSession(m, coderId);
       }
-      this.stopSession(m, coderId);
       t.status = 'merging';
       this.save(m);
       const conflicts = await this.merge(m, branch, `${t.id}: ${t.title}`);
@@ -649,8 +732,9 @@ export class Missions {
         return { ok: false, step, output: 'The command was denied by the approval policy.' };
       }
       const id = this.d.feed.start(m.id, 'Mission', root, command);
-      const r = await runSandboxed(command, root, env, { timeoutMs: CHECK_TIMEOUT_MS, onData: (c) => this.d.feed.append(id, c) });
+      const r = await runSandboxed(command, root, env, { timeoutMs: CHECK_TIMEOUT_MS, signal: this.ctl.get(m.id)?.abort.signal, onData: (c) => this.d.feed.append(id, c) });
       this.d.feed.finish(id, r.exitCode);
+      this.check(m);
       step.exitCode = r.exitCode;
       m.checks.push(step);
       this.log(m, 'check', `${name}: \`${command}\` → exit ${r.exitCode ?? 'killed'}`);
@@ -660,7 +744,8 @@ export class Missions {
     // Shipped means it starts: open the product the way the Test button will.
     if (m.run && this.d.launcher) {
       const step: VerifyStep = { name: 'launch', command: describeRun(m.run), exitCode: null };
-      const r = await this.d.launcher.check(m.run, root, m.id);
+      const r = await this.d.launcher.check(m.run, root, m.id, this.ctl.get(m.id)?.abort.signal);
+      this.check(m);
       step.exitCode = r.ok ? 0 : 1;
       m.checks.push(step);
       this.log(m, 'check', `launch: ${step.command} → ${r.ok ? 'starts' : 'failed'}`);
