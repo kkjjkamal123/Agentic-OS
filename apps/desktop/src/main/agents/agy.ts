@@ -140,8 +140,13 @@ export class AgySession {
         if (mapAgyLine(line, this.opts.root, emit, (id) => (this.conversation = id)) === 'done') finished = true;
       });
       child.on('error', (e) => {
-        emit({ t: 'error', message: e.message });
+        if (!finished) emit({ t: 'error', message: e.message });
         finished = true;
+        if (child.pid === undefined) {
+          clearTimeout(timer);
+          this.child = null;
+          resolve();
+        }
       });
       child.on('close', (code, signal) => {
         clearTimeout(timer);
@@ -157,6 +162,8 @@ export class AgySession {
   }
 
   dispose() {
+    const child = this.child;
     this.cancel();
+    if (child) setTimeout(() => child.exitCode === null && child.signalCode === null && child.kill('SIGKILL'), 5_000).unref();
   }
 }

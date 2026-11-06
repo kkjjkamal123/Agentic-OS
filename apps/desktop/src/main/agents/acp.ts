@@ -5,6 +5,7 @@ import {
   type RequestPermissionRequest, type RequestPermissionResponse, type SessionConfigOption, type SessionNotification,
 } from '@agentclientprotocol/sdk';
 import type { AgentEvent, ModelInfo, Routed } from '@shared/agents';
+import { APP_VERSION } from '@shared/version';
 import type { ActionKind, GateAction } from '@shared/workspace';
 
 export interface AcpCommand {
@@ -93,6 +94,9 @@ export class AcpSession {
     this.decide = decide;
     this.child = spawn(cmd.file, cmd.args, { cwd, env: cmd.env, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child.stderr!.on('data', (d) => (this.stderr = (this.stderr + d).slice(-2000)));
+    // A spawn failure or a write to a dead agent must never become an uncaught exception in main.
+    this.child.on('error', (e) => (this.stderr = `${this.stderr}\n${e.message}`.slice(-2000)));
+    this.child.stdin!.on('error', () => {});
     this.child.on('exit', (code) => {
       this.exited = true;
       if (code) this.emit({ t: 'error', message: `agent exited (${code}) ${this.stderr.trim().split('\n').pop() ?? ''}`.trim() });
@@ -133,7 +137,7 @@ export class AcpSession {
     await this.conn.initialize({
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'agentic-os', version: '0.1.0' },
+      clientInfo: { name: 'agentic-os', version: APP_VERSION },
     });
     // Claude Code's bridge reads `_meta.systemPrompt`; others ignore unknown meta.
     const res = await this.conn.newSession({ cwd, mcpServers: [], _meta: system ? { systemPrompt: { append: system } } : undefined });
@@ -193,6 +197,9 @@ export class AcpSession {
   }
 
   dispose() {
-    if (!this.exited) this.child.kill();
+    if (this.exited) return;
+    this.child.kill();
+    // An agent that ignores SIGTERM would keep its tokens and files busy; make sure it goes.
+    setTimeout(() => !this.exited && this.child.kill('SIGKILL'), 5_000).unref();
   }
 }

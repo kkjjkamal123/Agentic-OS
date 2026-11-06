@@ -104,9 +104,15 @@ export class CodexSession {
         if (mapCodexLine(line, emit, (id) => (this.thread = id)) === 'done') finished = true;
       });
       child.on('error', (e) => {
-        emit({ t: 'error', message: e.message });
+        if (!finished) emit({ t: 'error', message: e.message });
         finished = true;
+        // A failed spawn may never emit 'close'; the turn must still end.
+        if (child.pid === undefined) {
+          this.child = null;
+          resolve();
+        }
       });
+      child.stdin!.on('error', () => {});
       child.on('close', (code, signal) => {
         this.child = null;
         if (!finished) {
@@ -123,6 +129,8 @@ export class CodexSession {
   }
 
   dispose() {
+    const child = this.child;
     this.cancel();
+    if (child) setTimeout(() => child.exitCode === null && child.signalCode === null && child.kill('SIGKILL'), 5_000).unref();
   }
 }

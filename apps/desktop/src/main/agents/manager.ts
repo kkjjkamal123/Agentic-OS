@@ -244,8 +244,19 @@ export class AgentManager {
           this.emit(id, { t: 'error', message: `${held} (no other model is available right now)` });
           break;
         }
+        // Start the replacement first: if it can't start, the current session stays usable.
+        let spawned: Awaited<ReturnType<AgentManager['spawn']>>;
+        try {
+          spawned = await this.spawn(id, l.info.role, next, l.root, l.opts);
+        } catch (e) {
+          this.emit(id, { t: 'error', message: `${held} (${next.runtime}/${next.model} could not take over: ${(e as Error).message})` });
+          break;
+        }
+        if (!this.live.has(id)) {
+          spawned.session.dispose();
+          break;
+        }
         l.session.dispose();
-        const spawned = await this.spawn(id, l.info.role, next, l.root, l.opts);
         l.session = spawned.session;
         l.label = spawned.label;
         l.info = { ...l.info, ref: { runtime: next.runtime, model: next.model }, effort: next.effort };
