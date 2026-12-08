@@ -1,4 +1,4 @@
-import { AppWindow, Check, ChevronRight, CornerDownRight, FolderOpen, Globe, Loader2, Pause, Play, Plus, RotateCcw, Rocket, Send, Square, SquareTerminal, Target, Undo2, WifiOff, X } from 'lucide-react';
+import { AppWindow, Check, ChevronRight, CircleDot, CornerDownRight, FolderOpen, Globe, Loader2, Pause, Play, Plus, RotateCcw, Rocket, Send, Square, SquareTerminal, Target, Undo2, WifiOff, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RUNTIMES, type ModelRef } from '@shared/agents';
 import { ACCOUNTS, type AccountStatus } from '@shared/accounts';
@@ -24,8 +24,9 @@ const model = (r?: ModelRef) => (r ? `${RUNTIMES[r.runtime].label} · ${r.model.
 
 function StatusBadge({ status }: { status: Mission['status'] | MissionTask['status'] }) {
   const tone = status === 'done' ? 'success' : status === 'failed' ? 'danger' : status === 'paused' ? 'warning' : status === 'cancelled' || status === 'queued' ? 'neutral' : 'accent';
-  const spinning = status !== 'paused' && (ACTIVE.has(status) || ['coding', 'reviewing', 'fixing', 'merging'].includes(status));
-  return <Badge tone={tone}>{spinning ? <Loader2 size={10} className="animate-spin" /> : null}{status}</Badge>;
+  const working = status !== 'paused' && (ACTIVE.has(status) || ['coding', 'reviewing', 'fixing', 'merging'].includes(status));
+  // Static on purpose: missions run for hours and a spinner repaints 60 times a second.
+  return <Badge tone={tone}>{working ? <CircleDot size={10} /> : null}{status}</Badge>;
 }
 
 function GettingStarted() {
@@ -164,7 +165,7 @@ function Stepper({ m }: { m: Mission }) {
         return (
           <li key={s.id} className="flex items-center gap-1.5">
             <span className={cx('flex items-center gap-1 rounded-md border px-2 py-1 font-medium', active ? 'border-accent bg-accent-soft text-accent' : done ? 'border-success/40 text-success' : 'border-line-strong text-faint')}>
-              {done ? <Check size={11} /> : active ? <Loader2 size={11} className="animate-spin" /> : null}
+              {done ? <Check size={11} /> : active ? <CircleDot size={11} /> : null}
               {s.label}
             </span>
             {i < STAGES.length - 1 && <ChevronRight size={12} className="text-faint" />}
