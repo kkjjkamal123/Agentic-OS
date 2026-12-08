@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.1 (build 3) · 2026-12-08
+
+### Power
+- Running missions and tasks show a static progress icon. The spinners ran for the whole mission and kept the GPU drawing.
+- brain-sync's watcher no longer runs a full pass every 5 minutes. It batches changes (15 s after the last one, at most every 2 minutes) and sets one timer for sessions that will be due a summary.
+- brain-sync's Claude Code hooks no longer start a full sync after every file edit. While the watcher runs, only the end of a session triggers one, so it gets summarized right away.
+
+### Fixes
+- Two missions or change requests started at once on the same workspace start only one run. The second is refused, as it already was when the first was running.
+- brain-sync: Codex sessions started within the same minute (their UUIDv7 ids share the first 8 characters) each get their own note. Before, up to three overwrote one file on every sync.
+
+### Security
+- Build, test and launch commands of agent-built code no longer inherit provider API keys from the environment Agentic OS was started from.
+- Claude Code agents never see `ANTHROPIC_API_KEY`, so they always run on your Claude subscription, never billed to an API key by accident.
+
+### Build
+- The DMG is named `Agentic-OS-<version>-arm64.dmg`, the same as the release asset.
+
 ## 0.2.0 (build 2) · 2026-11-06
 
 ### Security

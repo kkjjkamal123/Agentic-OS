@@ -2,7 +2,7 @@ appId: app.agentic-os
 productName: Agentic OS
 electronVersion: 44.4.5
 # CFBundleVersion; bump with every release (CFBundleShortVersionString comes from package.json).
-buildVersion: "2"
+buildVersion: "3"
 # Local builds only: never upload to GitHub releases or anywhere else.
 publish: null
 directories:
@@ -28,3 +28,5 @@ mac:
     NSAppleEventsUsageDescription: Agentic OS opens Terminal so you can sign in to agent CLIs.
 dmg:
   title: Agentic OS
+  # Same name as the GitHub release asset (spaces would become dots there).
+  artifactName: Agentic-OS-${version}-${arch}.${ext}

@@ -1,6 +1,6 @@
 {
   "name": "brain-sync",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Mirrors every project, file and AI session into one linked Obsidian vault",
   "private": true,
   "type": "module",

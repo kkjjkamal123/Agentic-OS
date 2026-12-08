@@ -1,7 +1,7 @@
 {
   "name": "agentic-os-desktop",
   "productName": "Agentic OS",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A desktop OS where Claude, GPT, Gemini, local and CLI agents build projects together",
   "private": true,
   "type": "module",
