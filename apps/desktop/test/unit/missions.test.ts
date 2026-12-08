@@ -267,6 +267,16 @@ describe('Missions: robustness', () => {
     expect(events.filter((e) => e.text.startsWith('Resumed:'))).toHaveLength(1);
   }, 60_000);
 
+  it('two change requests sent at once on one workspace start only one run', async () => {
+    const { missions, finished } = setup();
+    const m0 = await finished((await missions.start({ goal: 'Make two text files' })).id);
+    const both = await Promise.allSettled([1, 2].map((n) => missions.start({ goal: `Change ${n} SLOWTASK`, workspaceId: m0.workspaceId, parentId: m0.id })));
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const started = both.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<Mission>;
+    missions.cancel(started.value.id);
+    await finished(started.value.id);
+  }, 60_000);
+
   it('ships with a plain report when no model can write one', async () => {
     const { missions, finished } = setup();
     const agents = (missions as unknown as { d: { agents: AgentManager } }).d.agents;

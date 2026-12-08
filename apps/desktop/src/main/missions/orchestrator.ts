@@ -172,6 +172,8 @@ export class Missions {
       status: 'planning', stage: 'plan', tasks: [], verify: {}, checks: [], fixRounds: 0, usage: { input: 0, output: 0, cached: 0 },
       activeSessions: [], createdAt: now, updatedAt: now, parentId: parent?.id, baseCommit: await this.d.workspaces.head(ws.path).catch(() => undefined),
     };
+    // A second click may have started a run while this one awaited git.
+    this.assertIdle(ws.id);
     this.d.db.prepare('INSERT INTO missions (id, data, created_at, updated_at) VALUES (?, ?, ?, ?)').run(m.id, JSON.stringify(m), now, now);
     this.ctl.set(m.id, { m, cancelled: false, pauseRequested: false, abort: new AbortController() });
     this.log(m, 'info', parent ? `Change request on "${parent.product ?? parent.goal}".` : `Mission started in workspace "${ws.name}" (${m.quality === 'max' ? 'max quality' : m.quality}).`);
