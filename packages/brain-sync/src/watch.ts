@@ -1,18 +1,32 @@
-import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { join } from 'node:path';
 import type { Config } from './config.ts';
+import { alive } from './lock.ts';
 import { sync } from './sync.ts';
 
 /** Paths inside these never matter — builds churn them constantly. */
 const NOISY = /(^|\/)(node_modules|\.git|\.worktrees|DerivedData|\.build|build|dist|out|target|__pycache__|\.venv|venv|\.next|\.cache|\.swiftpm|xcuserdata|Pods)(\/|$)|\.DS_Store$|\.brain-sync\.tmp$/;
 
-const DEBOUNCE_MS = 4_000;
-const MAX_WAIT_MS = 30_000;
-const TICK_MS = 5 * 60_000; // periodic pass: catches idle sessions that are now due a summary
+// A full pass reads every project; on battery, a vault a minute or two behind is fine.
+const DEBOUNCE_MS = 15_000;
+const MAX_WAIT_MS = 120_000;
+
+const pidFile = (cfg: Config) => join(cfg.home, 'watch.pid');
+
+/** The hook skips its own sync while the watcher runs: the watcher already sees every change. */
+export function watcherAlive(cfg: Config): boolean {
+  try {
+    return alive(Number(readFileSync(pidFile(cfg), 'utf8')));
+  } catch {
+    return false;
+  }
+}
 
 export function startWatch(cfg: Config, log: (m: string) => void): () => void {
   const watchers: FSWatcher[] = [];
   let timer: NodeJS.Timeout | undefined;
   let firstEventAt = 0;
+  let idle: NodeJS.Timeout | undefined;
   let running = false;
   let again = false;
 
@@ -22,11 +36,13 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
       return;
     }
     running = true;
+    attach(); // session folders created since startup (e.g. the first Codex run)
     try {
       const r = await sync({ config: cfg, log });
       if (r.ran && (r.written || r.summarized || r.deleted || r.archived)) {
         log(`sync (${why}): ${r.written} written, ${r.summarized} summarized, ${r.deleted + r.archived} removed — ${r.notes} notes in ${r.ms} ms`);
       }
+      if (r.summarized >= cfg.summarize.maxPerRun) again = true;
     } catch (e) {
       log(`sync failed: ${(e as Error).stack ?? e}`);
     } finally {
@@ -49,6 +65,15 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
     }, wait);
   };
 
+  // No periodic pass: a session is due a summary once it has been quiet for idleMs, so one
+  // timer after its last write is enough.
+  const sessionDirs = cfg.sessionSources.map((s) => s.dir);
+  const armIdle = () => {
+    if (!cfg.summarize.enabled) return;
+    clearTimeout(idle);
+    idle = setTimeout(() => void run('idle sessions'), cfg.summarize.idleMs + 5_000);
+  };
+
   const dirs = [cfg.projectsRoot, ...cfg.extraRoots.map((r) => r.dir), cfg.missionsDir, ...cfg.sessionSources.map((s) => s.dir)];
   const attach = () => {
     for (const d of dirs) {
@@ -58,6 +83,7 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
           const n = name?.toString() ?? '';
           if (n && NOISY.test(n)) return;
           schedule(`change in ${d}`);
+          if (sessionDirs.includes(d)) armIdle();
         });
         (w as any).__dir = d;
         w.on('error', (e) => {
@@ -73,16 +99,18 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
     }
   };
 
-  attach();
+  mkdirSync(cfg.home, { recursive: true });
+  writeFileSync(pidFile(cfg), String(process.pid));
   void run('startup');
-  const tick = setInterval(() => {
-    attach(); // picks up session dirs created after startup (e.g. first Codex run)
-    void run('periodic');
-  }, TICK_MS);
 
   return () => {
-    clearInterval(tick);
     clearTimeout(timer);
+    clearTimeout(idle);
     for (const w of watchers) w.close();
+    try {
+      if (readFileSync(pidFile(cfg), 'utf8') === String(process.pid)) unlinkSync(pidFile(cfg));
+    } catch {
+      // already gone
+    }
   };
 }

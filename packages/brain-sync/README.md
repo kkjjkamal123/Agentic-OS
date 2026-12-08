@@ -11,9 +11,9 @@ It stays current on its own. You don't need to run anything by hand.
 
 | Trigger | What fires it |
 |---|---|
-| Claude Code hooks (`SessionStart`, `Stop`, `SessionEnd`, `PostToolUse` on edits) | every Claude session, every turn, every file edit |
-| Background watcher (launchd `com.brain-sync.watch`) | any change under `~/Documents/Projects`, Codex/omp session logs, plus a 5-minute tick |
-| Agentic OS (upcoming) | missions and their agents |
+| Background watcher (launchd `com.brain-sync.watch`) | any change under `~/Documents/Projects` or the Claude/Codex/omp session logs, batched (15 s after the last change, at most every 2 min); one more pass once a session has been quiet long enough to summarize. No periodic polling. |
+| Claude Code hooks (`SessionStart`, `Stop`, `SessionEnd`) | `SessionEnd` summarizes the session at once. The others sync only while the watcher isn't running. |
+| Agentic OS | each finished mission |
 
 ## Vault layout (`~/Documents/Obsidian/Brain`)
 

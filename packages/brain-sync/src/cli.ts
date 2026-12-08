@@ -12,7 +12,7 @@ import { loadState } from './state.ts';
 import type { SummaryMode } from './summarize.ts';
 import { sync } from './sync.ts';
 import { registerVault } from './vault/obsidian.ts';
-import { startWatch } from './watch.ts';
+import { startWatch, watcherAlive } from './watch.ts';
 
 const HELP = `brain-sync — mirror every project, file and AI session into one Obsidian vault
 
@@ -86,8 +86,12 @@ async function main() {
       } catch {
         // no/invalid payload — plain sync
       }
+      const ended = input.hook_event_name === 'SessionEnd';
+      // A full pass after every edit kept a core busy for whole sessions; Stop syncs at the end of
+      // each turn. With the watcher running, only a session's end (summarize it now) needs us.
+      if (input.hook_event_name === 'PostToolUse' || (!ended && watcherAlive(cfg))) return;
       const a = [fileURLToPath(import.meta.url), 'sync', '--quiet'];
-      if (input.hook_event_name === 'SessionEnd' && input.transcript_path) a.push('--final', input.transcript_path);
+      if (ended && input.transcript_path) a.push('--final', input.transcript_path);
       const out = openSync(syncLog, 'a');
       spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ...a], {
         detached: true,
