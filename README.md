@@ -7,7 +7,7 @@ Describe a goal. Claude, GPT, Gemini, local Ollama models and CLI agents (Claude
 review each other's work across vendors, run real checks, and ship a finished project you can test with one click.
 
 [![Download](https://img.shields.io/badge/Download-v0.2.1%20(.dmg)-7c5cff?style=for-the-badge&logo=apple)](../../releases/latest)
-![Unit tests](https://img.shields.io/badge/unit%20tests-120%20passing-brightgreen?style=for-the-badge)
+![Unit tests](https://img.shields.io/badge/unit%20tests-122%20passing-brightgreen?style=for-the-badge)
 ![E2E](https://img.shields.io/badge/e2e-9%2F9%20passing-brightgreen?style=for-the-badge)
 
 ![Platform](https://img.shields.io/badge/macOS-Apple%20silicon-black?logo=apple)
@@ -86,8 +86,8 @@ $ npm test
 brain-sync
 ℹ tests 19  ·  pass 19  ·  fail 0
 agentic-os-desktop
- Test Files  15 passed | 2 skipped (17)
-      Tests  101 passed | 7 skipped (108)      # the 7 skipped are opt-in tests that spend real tokens
+ Test Files  16 passed | 2 skipped (18)
+      Tests  103 passed | 7 skipped (110)      # the 7 skipped are opt-in tests that spend real tokens
 
 $ npm run test:e2e                             # builds, then drives the real Electron app with Playwright
   ✓ agents app routes, streams, and cancels
@@ -99,7 +99,7 @@ $ npm run test:e2e                             # builds, then drives the real El
   ✓ desktop shell › API keys are stored but never readable from the renderer
   ✓ desktop shell › state survives a restart
   ✓ workspace, gated agent commands, terminal feed, approvals, files
-  9 passed (13.4s)
+  9 passed (11.2s)
 
 $ npm run typecheck                            # strict TypeScript, both packages: no errors
 ```

@@ -1,7 +1,7 @@
 import type { AccountId, AccountStatus } from './accounts';
 import type { AgentBatch, Role, Routed, RuntimeCatalog, SessionInfo, StartOpts } from './agents';
 import type { Mission, MissionEvent, MissionStart, TestState } from './missions';
-import type { ApprovalAnswer, ApprovalRequest, CommandRun, DirEntry, Workspace } from './workspace';
+import type { ApprovalAnswer, ApprovalRequest, CommandRun, DirEntry, RunUpdate, Workspace } from './workspace';
 import type { SecretId, SecretStatus } from './secrets';
 import type { Quality, Settings, SettingsPatch } from './settings';
 
@@ -90,7 +90,7 @@ export interface AosEvents {
   'agents:events': AgentBatch;
   'agents:catalog': RuntimeCatalog[];
   'approvals:changed': ApprovalRequest[];
-  'terminal:runs': CommandRun[];
+  'terminal:runs': RunUpdate[];
   'workspaces:changed': Workspace[];
   'missions:changed': Mission;
   'missions:event': MissionEvent;

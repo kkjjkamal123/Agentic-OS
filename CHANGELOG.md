@@ -6,6 +6,7 @@
 - Running missions and tasks show a static progress icon. The spinners ran for the whole mission and kept the GPU drawing.
 - brain-sync's watcher no longer runs a full pass every 5 minutes. It batches changes (15 s after the last one, at most every 2 minutes) and sets one timer for sessions that will be due a summary.
 - brain-sync's Claude Code hooks no longer start a full sync after every file edit. While the watcher runs, only the end of a session triggers one, so it gets summarized right away.
+- The Terminal feed sends only new output while a command runs. It used to resend up to 60 KB per command every 150 ms, and only the command that changed redraws.
 
 ### Fixes
 - Two missions or change requests started at once on the same workspace start only one run. The second is refused, as it already was when the first was running.

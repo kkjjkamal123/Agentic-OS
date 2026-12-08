@@ -1,12 +1,12 @@
 import { ChevronRight, SquareTerminal } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CommandRun } from '@shared/workspace';
 import { Badge, cx } from '../../components/ui';
 import { useOs } from '../../lib/workspace';
 
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 
-function Run({ r, last }: { r: CommandRun; last: boolean }) {
+const Run = memo(function Run({ r, last }: { r: CommandRun; last: boolean }) {
   const status = r.exitCode === null ? <Badge tone="accent">running</Badge> : r.exitCode === 0 ? <Badge tone="success">exit 0</Badge> : <Badge tone="danger">exit {r.exitCode}</Badge>;
   return (
     <details open={last || r.exitCode === null || (r.exitCode ?? 0) !== 0} className="group border-b border-line">
@@ -23,7 +23,7 @@ function Run({ r, last }: { r: CommandRun; last: boolean }) {
       )}
     </details>
   );
-}
+});
 
 export function TerminalApp() {
   const { runs, loadRuns } = useOs();

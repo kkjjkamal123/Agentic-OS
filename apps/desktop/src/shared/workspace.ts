@@ -46,6 +46,9 @@ export interface CommandRun {
   startedAt: number;
 }
 
+/** A live update: `output` holds only the text appended at offset `from`, not the whole log. */
+export type RunUpdate = CommandRun & { from: number };
+
 export const WorkspaceNameSchema = z.string().trim().min(1).max(80);
 export const RelPathSchema = z.string().max(4096).refine((p) => !p.split('/').includes('..') && !p.startsWith('/'), 'path must stay inside the workspace');
 export const ApprovalAnswerSchema = z.enum(['once', 'session', 'deny']);
