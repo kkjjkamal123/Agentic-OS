@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { renderAll } from '../src/render/notes.ts';
 import { sync } from '../src/sync.ts';
 import { compose, userTail, USER_MARKER } from '../src/vault/write.ts';
 import { danglingLinks, jsonl, mdFiles, put, testConfig } from './helpers.ts';
@@ -132,4 +133,13 @@ test('Agentic OS workspaces and missions join the graph', async () => {
   assert.match(text, /reviewed by codex · gpt-5\.6-terra/);
   assert.match(readFileSync(join(cfg.vault, '🧠 Home.md'), 'utf8'), /## Recent missions/);
   assert.deepEqual(danglingLinks(cfg.vault), []);
+});
+
+test('sessions sharing a title, minute and UUIDv7 prefix get their own notes', () => {
+  const s = (id: string, title = 'Reply OK') => ({ kind: 'codex' as const, id, logPath: `/l/${id}`, title, cwd: '', models: [], started: '2026-09-27T16:54:00Z', ended: '2026-09-27T16:55:00Z', prompts: ['x'], touched: [], lastReply: '' });
+  const ids = ['01a0e29c-19f8-7e01-a1e5-2e2e5b4661ff', '01a0e29c-3555-79a0-b69e-6d4741c9fa7d', '01a0e29c-63f3-7db3-88a2-a3ba91cb5aa5'];
+  const notes = renderAll({ projects: [], sessions: [...ids.map((id) => s(id)), s('ffff0000-0000-4000-8000-000000000000', 'reply ok')], summaries: {}, summarizeEnabled: false });
+  const paths = notes.filter((n) => n.key.startsWith('session:')).map((n) => n.path.toLowerCase());
+  assert.equal(paths.length, 4);
+  assert.equal(new Set(paths).size, 4);
 });

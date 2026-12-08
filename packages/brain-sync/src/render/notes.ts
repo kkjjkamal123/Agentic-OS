@@ -48,6 +48,20 @@ export interface SessionRef {
 
 export const sessionKey = (s: SessionData) => `session:${s.kind}:${s.id}`;
 
+/**
+ * A note path no other note in this run has. Codex ids are UUIDv7, so sessions started in the same
+ * minute share their first 8 characters; the full id breaks that tie. Compared case-insensitively
+ * because the macOS file system is.
+ */
+function claim(path: string, id: string, used: Set<string>): string {
+  for (const p of [path, path.replace(/\.md$/, ` (${id.slice(0, 8)}).md`), path.replace(/\.md$/, ` (${id}).md`)]) {
+    if (used.has(p.toLowerCase())) continue;
+    used.add(p.toLowerCase());
+    return p;
+  }
+  throw new Error(`duplicate note id ${id}`);
+}
+
 /** Longest project root containing `abs`. */
 function projectFor(abs: string, roots: Project[]): Project | undefined {
   return roots.find((p) => abs === p.root || abs.startsWith(p.root + sep));
@@ -70,9 +84,7 @@ export function renderAll(input: RenderInput): Note[] {
     const d = new Date(s.started);
     const stamp = fmtDate(d).replace(':', '');
     const tool = toolFor(s);
-    let path = `Sessions/${seg(tool)}/${stamp} ${seg(s.title, 60)}.md`;
-    if (used.has(path)) path = path.replace(/\.md$/, ` (${s.id.slice(0, 8)}).md`);
-    used.add(path);
+    const path = claim(`Sessions/${seg(tool)}/${stamp} ${seg(s.title, 60)}.md`, s.id, used);
     const ps = new Set<Project>();
     const home = s.cwd ? projectFor(s.cwd, byRootLen) : undefined;
     if (home) ps.add(home);
@@ -100,11 +112,8 @@ export function renderAll(input: RenderInput): Note[] {
   // ---- home
   const tools = [...new Set([...projects.map((p) => p.tool), ...refs.map((r) => r.tool), ...(missions.length ? [MISSION_TOOL] : [])])].sort();
   const missionPaths = new Map<string, string>();
-  for (const m of missions) {
-    let path = `Missions/${fmtDate(m.createdAt).replace(':', '')} ${seg(m.goal, 60)}.md`;
-    if ([...missionPaths.values()].includes(path)) path = path.replace(/\.md$/, ` (${m.id.slice(0, 8)}).md`);
-    missionPaths.set(m.id, path);
-  }
+  const usedMissions = new Set<string>();
+  for (const m of missions) missionPaths.set(m.id, claim(`Missions/${fmtDate(m.createdAt).replace(':', '')} ${seg(m.goal, 60)}.md`, m.id, usedMissions));
   const missionLine = (m: MissionRecord) => `- ${fmtDate(m.createdAt).slice(0, 10)} · ${link(missionPaths.get(m.id)!, truncate(m.goal, 80))} · ${m.status}`;
   const totalFiles = projects.reduce((n, p) => n + p.files.length, 0);
   const spend = refs.reduce((n, r) => n + (r.s.costUsd ?? 0), 0);
