@@ -27,12 +27,13 @@ const alive = (pattern: string) => {
 describe.runIf(process.platform === 'darwin')('runSandboxed', () => {
   it('writes inside the root, but cannot read agent sign-in tokens', async () => {
     const root = mkdtempSync(join(tmpdir(), 'aos-sb-'));
-    const r = await sb.runSandboxed(`echo hi > a.txt && cat a.txt; cat "$HOME/.claude/.credentials.json"; cat "$HOME/.netrc"; echo end`, root, { ...process.env, HOME: home });
+    const r = await sb.runSandboxed(`echo hi > a.txt && cat a.txt; cat "$HOME/.claude/.credentials.json"; cat "$HOME/.netrc"; echo "key:$OPENAI_API_KEY"; echo end`, root, { ...process.env, HOME: home, OPENAI_API_KEY: 'FAKE-KEY' });
     expect(r.exitCode).toBe(0);
     expect(r.output).toContain('hi');
     expect(r.output).toContain('end');
     expect(r.output).not.toContain('FAKE-TOKEN');
     expect(r.output).not.toContain('FAKE-NETRC');
+    expect(r.output).not.toContain('FAKE-KEY');
   });
 
   it('a timeout ends the whole process tree, not just the shell', async () => {

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SECRETS } from '@shared/secrets';
 
 const HOME = homedir();
 
@@ -47,6 +48,13 @@ export interface RunResult {
 }
 
 const MAX_OUTPUT = 200_000;
+
+/** Agent-written code runs here: API keys the app was launched with stay out of its reach. */
+export function withoutSecrets(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  for (const s of SECRETS) delete out[s.env];
+  return out;
+}
 const KILL_GRACE_MS = 3_000;
 
 /** Runs a shell command confined by macOS Seatbelt: writes only inside `root` (plus caches/tmp), no secret reads. */
@@ -60,7 +68,7 @@ export function runSandboxed(
     // Own process group, so a timeout or Stop also ends what the command started (dev servers, watchers).
     const child = spawn('/usr/bin/sandbox-exec', ['-p', profile(root), '/bin/zsh', '-c', command], {
       cwd: root,
-      env: { ...env, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' },
+      env: { ...withoutSecrets(env), CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
       detached: true,
     });

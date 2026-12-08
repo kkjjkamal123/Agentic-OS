@@ -82,7 +82,9 @@ export class Catalog {
     if (!adapter) return null;
     // Drive the user's own signed-in, up-to-date Claude Code instead of the SDK's bundled copy.
     const claude = runtime === 'claude-code' ? await which('claude') : null;
-    return nodeCommand(req.resolve(adapter), claude ? { ...env, CLAUDE_CODE_EXECUTABLE: claude } : env);
+    // With ANTHROPIC_API_KEY set, Claude Code bills that key instead of the signed-in subscription.
+    const { ANTHROPIC_API_KEY: _key, ...subscription } = env;
+    return nodeCommand(req.resolve(adapter), claude ? { ...subscription, CLAUDE_CODE_EXECUTABLE: claude } : subscription);
   }
 
   private cached(runtime: RuntimeId): { models: ModelInfo[]; fresh: boolean } | null {
