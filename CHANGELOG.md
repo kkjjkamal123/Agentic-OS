@@ -3,7 +3,7 @@
 ## 0.3.0 (build 4) · 2026-12-15
 
 ### Look and feel
-- A new glass look: the desktop sits on native macOS vibrancy, and windows, the dock, the menu bar and approval cards are frosted glass that blurs whatever is behind them. With Reduce Transparency on, everything turns solid.
+- A new glass look: the desktop sits on native macOS vibrancy, so your wallpaper glows through it. The menu bar and dock are translucent glass, and the About panel and approval cards are frosted glass that blurs what is behind them. With Reduce Transparency on, everything turns solid.
 - Fluid motion: windows spring open, fade out on close and shrink toward the dock when minimized. The dock magnifies under the pointer and labels each app with its shortcut. Missions, timeline steps and approval cards ease in. Reduce Motion turns all of it off.
 - Refined typography and spacing throughout, and a brand-new app icon.
 - Agentic OS has its own ENTITY mark: the pixel E inside a pixel app window. It is the app icon and appears in the menu bar, About and Settings.
