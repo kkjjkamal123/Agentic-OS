@@ -7,8 +7,7 @@ import { isStepCount, streamText, type LanguageModel, type ModelMessage, type To
 import { createOllama } from 'ollama-ai-provider-v2';
 import type { Routed, RuntimeId } from '@shared/agents';
 import type { Emit } from './acp';
-
-export const NVIDIA_BASE = 'https://integrate.api.nvidia.com/v1';
+import { NVIDIA_BASE } from './catalog';
 
 export type ApiRuntime = Exclude<RuntimeId, 'claude-code' | 'codex' | 'omp' | 'antigravity'>;
 

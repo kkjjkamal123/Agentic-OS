@@ -1,12 +1,14 @@
 import { Bot, FolderTree, History, Settings as SettingsIcon, SquareTerminal, Target, type LucideIcon } from 'lucide-react';
-import type { ComponentType } from 'react';
+import { lazy, type ComponentType } from 'react';
 import type { AppId } from '../shell/windows';
-import { AgentsApp } from './agents/AgentsApp';
-import { FilesApp } from './files/FilesApp';
 import { MissionApp } from './mission/MissionApp';
-import { TerminalApp } from './terminal/TerminalApp';
-import { TimelineApp } from './timeline/TimelineApp';
-import { SettingsApp } from './settings/SettingsApp';
+
+// Mission Control opens at launch; the other apps load the first time they're opened.
+const AgentsApp = lazy(() => import('./agents/AgentsApp').then((m) => ({ default: m.AgentsApp })));
+const FilesApp = lazy(() => import('./files/FilesApp').then((m) => ({ default: m.FilesApp })));
+const TerminalApp = lazy(() => import('./terminal/TerminalApp').then((m) => ({ default: m.TerminalApp })));
+const TimelineApp = lazy(() => import('./timeline/TimelineApp').then((m) => ({ default: m.TimelineApp })));
+const SettingsApp = lazy(() => import('./settings/SettingsApp').then((m) => ({ default: m.SettingsApp })));
 
 export interface AppDef {
   id: AppId;

@@ -8,14 +8,13 @@ import { agentEnv, which } from '../env';
 import type { SecretStore } from '../store/secrets';
 import type { SettingsStore } from '../store/settings';
 import type { Gate } from '../tools/gate';
-import { fsTools } from '../tools/fs-tools';
 import type { TerminalFeed } from '../tools/terminal';
 import type { Workspaces } from '../workspace/workspaces';
 import { AcpSession } from './acp';
 import type { Catalog } from './catalog';
 import { AgySession } from './agy';
 import { CodexSession } from './codex';
-import { languageModel, NativeSession, type ApiRuntime } from './native';
+import type { ApiRuntime, NativeSession } from './native';
 import { systemPrompt, type Policies } from './policies';
 import { classifyError, effortFor, poolOf, rank, route, shouldSwitch, type Complexity, type RouteOpts } from './router';
 
@@ -148,6 +147,8 @@ export class AgentManager {
       this.d.catalog.remember(routed.runtime, s.models);
       return { label, session: s };
     }
+    // The AI SDK and its providers load on first use, keeping them off the startup path.
+    const [{ languageModel, NativeSession }, { fsTools }] = await Promise.all([import('./native'), import('../tools/fs-tools')]);
     const key = 'secret' in def ? this.d.secrets.resolve(def.secret) : undefined;
     const model = languageModel(routed.runtime as ApiRuntime, routed.model, key, this.d.settings.get().ollamaBaseUrl);
     const tools = (signal: AbortSignal) => {

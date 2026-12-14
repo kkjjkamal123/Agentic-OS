@@ -10,8 +10,8 @@ import type { SettingsStore } from '../store/settings';
 import { AcpSession, type AcpCommand } from './acp';
 import { parseAgyModels, type AgyModel } from './agy';
 import { codexModels } from './codex';
-import { NVIDIA_BASE } from './native';
 
+export const NVIDIA_BASE = 'https://integrate.api.nvidia.com/v1';
 const TTL_MS = 24 * 60 * 60 * 1000;
 const req = createRequire(import.meta.url);
 
