@@ -1,14 +1,16 @@
 <div align="center">
 
-# 🛰️ Agentic OS
+<img src="apps/desktop/build/icon.png" width="112" alt="Agentic OS icon">
+
+# Agentic OS
 
 **A macOS desktop "operating system" for AI agents.**
 Describe a goal. Claude, GPT, Gemini, local Ollama models and CLI agents (Claude Code, Codex, omp) plan it, build it in parallel,
 review each other's work across vendors, run real checks, and ship a finished project you can test with one click.
 
-[![Download](https://img.shields.io/badge/Download-v0.2.1%20(.dmg)-7c5cff?style=for-the-badge&logo=apple)](../../releases/latest)
-![Unit tests](https://img.shields.io/badge/unit%20tests-122%20passing-brightgreen?style=for-the-badge)
-![E2E](https://img.shields.io/badge/e2e-9%2F9%20passing-brightgreen?style=for-the-badge)
+[![Download](https://img.shields.io/badge/Download-v0.3.0%20(.dmg)-7c5cff?style=for-the-badge&logo=apple)](../../releases/latest)
+![Unit tests](https://img.shields.io/badge/unit%20tests-123%20passing-brightgreen?style=for-the-badge)
+![E2E](https://img.shields.io/badge/e2e-10%2F10%20passing-brightgreen?style=for-the-badge)
 
 ![Platform](https://img.shields.io/badge/macOS-Apple%20silicon-black?logo=apple)
 ![Electron](https://img.shields.io/badge/Electron-44-47848F?logo=electron&logoColor=white)
@@ -30,7 +32,7 @@ review each other's work across vendors, run real checks, and ship a finished pr
 
 | | |
 |---|---|
-| **Agentic OS 0.2.1** | [`Agentic-OS-0.2.1-arm64.dmg`](../../releases/latest) from the Releases page · [what's new](CHANGELOG.md) |
+| **Agentic OS 0.3.0** | [`Agentic-OS-0.3.0-arm64.dmg`](../../releases/latest) from the Releases page · [what's new](CHANGELOG.md) |
 | **Requires** | macOS on Apple silicon (built and used on macOS 27). Node ≥ 24 only if you build from source |
 | **Not available for** | Windows or Linux builds (the electron-builder config targets macOS arm64 only; it relies on the macOS sandbox, Keychain and notifications) |
 
@@ -53,7 +55,8 @@ You'll need at least one agent: a Claude Code, Codex or omp subscription, an API
 <td><img src="docs/screenshots/files.jpg" alt="Files"><br><b>Files</b>: the workspace's code and diffs</td>
 </tr>
 <tr>
-<td colspan="2" align="center"><img src="docs/screenshots/settings-usage.jpg" width="640" alt="Agents and safety settings"><br><b>Agents & safety</b>: approval policy, usage level (Saver / Balanced / Max quality) and token budget per mission</td>
+<td><img src="docs/screenshots/settings-usage.jpg" alt="Agents and safety settings"><br><b>Agents & safety</b>: approval policy, usage level (Saver / Balanced / Max quality) and token budget per mission</td>
+<td><img src="docs/screenshots/about.jpg" alt="About Agentic OS"><br><b>About</b>: the Agentic OS mark, the ENTITY pixel E inside a pixel app window, over frosted glass</td>
 </tr>
 </table>
 
@@ -79,12 +82,12 @@ flowchart LR
 
 ## Proof
 
-Every suite passes on the 0.2.1 build (2026-12-08, macOS 27 on Apple silicon):
+Every suite passes on the 0.3.0 build (2026-12-15, macOS 27 on Apple silicon):
 
 ```text
 $ npm test
 brain-sync
-ℹ tests 19  ·  pass 19  ·  fail 0
+ℹ tests 20  ·  pass 20  ·  fail 0
 agentic-os-desktop
  Test Files  16 passed | 2 skipped (18)
       Tests  103 passed | 7 skipped (110)      # the 7 skipped are opt-in tests that spend real tokens
@@ -93,18 +96,19 @@ $ npm run test:e2e                             # builds, then drives the real El
   ✓ agents app routes, streams, and cancels
   ✓ a mission plans, builds in parallel, reviews, checks and ships
   ✓ desktop shell › boots with Mission Control open and a full dock
+  ✓ desktop shell › About shows the version and closes with Escape
   ✓ desktop shell › windows open, focus, minimize, maximize and close
   ✓ desktop shell › dragging the title bar moves a window
   ✓ desktop shell › settings persist through the main process and SQLite
   ✓ desktop shell › API keys are stored but never readable from the renderer
   ✓ desktop shell › state survives a restart
   ✓ workspace, gated agent commands, terminal feed, approvals, files
-  9 passed (11.2s)
+  10 passed (30.0s)
 
 $ npm run typecheck                            # strict TypeScript, both packages: no errors
 ```
 
-The screenshots above (except Mission Control) were taken by that e2e run, driving the real app with a fake agent so no tokens are spent.
+The screenshots above (except Mission Control) were taken by that e2e run with macOS `screencapture`, driving the real app with a fake agent so no tokens are spent.
 
 ## Status
 
@@ -120,7 +124,7 @@ The screenshots above (except Mission Control) were taken by that e2e run, drivi
 
 ## Using it
 
-1. **Install**: download `Agentic-OS-0.2.1-arm64.dmg` from [Releases](../../releases/latest), open it and drag the app to Applications. Or, from the repo, run `npm run dev`.
+1. **Install**: download `Agentic-OS-0.3.0-arm64.dmg` from [Releases](../../releases/latest), open it and drag the app to Applications. Or, from the repo, run `npm run dev`.
 2. **Mission Control** (the first icon in the dock) is the main place to work. Type what you want built and press **Launch mission**. The "Your agents" card shows which subscriptions are ready. Click **Sign in…** for any that aren't.
 3. While it runs, each task shows which model is coding and which is reviewing. **Terminal** shows every command that runs, and **Files** shows the code and the diffs.
 4. If something risky or outside the project needs your OK, a card pops up top-right. Everything else runs on its own.
@@ -181,10 +185,10 @@ Requires Node ≥ 24 on macOS. npm 11 blocks install scripts by default. Only `e
 
 - `router.ts` assigns each role (plan, code, review, test, summarize, chat) to the best available model. It tries subscriptions first, then API keys, then local models. Planning and review get the strongest model, routine work gets a fast one, and review goes to a different vendor than the one that wrote the code.
 - `policies.ts` gives every agent your installed **caveman** skill at `ultra` level. Code-writing roles also get **ponytail**. The prompt text stays byte-identical between sessions so provider caches hit (measured: 12.3k of 12.3k input tokens came from cache on Claude).
-- Power: the UI gets batched updates (80 ms), idle agents are shut down after 10 minutes, Codex and agy run one process per turn, and model lists are cached for 24 hours. Nothing polls, and there are no continuous animations or blur effects: progress icons are static. brain-sync reacts to file events in batches instead of a periodic scan.
+- Power: the UI gets batched updates (80 ms), idle agents are shut down after 10 minutes, Codex and agy run one process per turn, and model lists are cached for 24 hours. Nothing polls and nothing animates at idle: motion runs only when you interact, progress icons are static, and the glass is drawn once and left alone. brain-sync reacts to file events in batches instead of a periodic scan.
 - Gemini runs through Google's **Antigravity CLI (`agy`)** in headless mode, one process per turn, confined by the macOS sandbox. omp's `google-antigravity` models are the backup. Both draw on the same Antigravity quota, so the router treats them as one pool.
 
-Shortcuts: `⌘1`–`⌘6` open apps, `⌘,` opens Settings, `⌘W` closes the focused window. Double-click a title bar to maximize.
+Shortcuts: `⌘1`–`⌘6` open apps, `⌘N` starts a new mission, `⌘,` opens Settings, `⌘W` closes the focused window. Double-click a title bar to maximize. Every action is also in the macOS menu bar, and About Agentic OS sits in the app menu.
 
 ## Ideas taken from other agentic tools
 

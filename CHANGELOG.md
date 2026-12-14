@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 (build 4) · 2026-12-15
+
+### Look and feel
+- A new glass look: the desktop sits on native macOS vibrancy, and windows, the dock, the menu bar and approval cards are frosted glass that blurs whatever is behind them. With Reduce Transparency on, everything turns solid.
+- Fluid motion: windows spring open, fade out on close and shrink toward the dock when minimized. The dock magnifies under the pointer and labels each app with its shortcut. Missions, timeline steps and approval cards ease in. Reduce Motion turns all of it off.
+- Refined typography and spacing throughout, and a brand-new app icon.
+- Agentic OS has its own ENTITY mark: the pixel E inside a pixel app window. It is the app icon and appears in the menu bar, About and Settings.
+
+### Ease of use
+- A real macOS menu bar: About, Settings (⌘,), New Mission (⌘N), Close Window (⌘W), Edit (cut, copy, paste, undo), View (zoom, full screen), an Apps menu with ⌘1 to ⌘6, Window, and Help links to the project, release notes and issue tracker.
+- An About panel, opened from the menu or by clicking "Agentic OS" in the menu bar.
+- The menu bar shows when you are offline.
+- Complete empty and loading states: the mission list, Timeline, Files and Settings each say what is happening and what to do next, and never sit blank while loading.
+- Settings, workspaces and the Terminal history recover gracefully if the first load fails.
+- The Agents message box shows one clean focus ring.
+
+### Performance
+- The DMG is 14% smaller (137.5 MB to 118.7 MB) and the installed app is 22% smaller (326 MB to 255 MB): only the English Chromium resources ship, and package sources, docs and maps are left out.
+- Faster start: the AI SDK and its six providers load the first time an API-key agent starts, not at launch, and every app except Mission Control loads the first time you open it (the startup bundle is 9% smaller).
+- Measured on the installed app (three warm launches each): the window appears in 0.5 to 1.0 s (0.2.1: 1.2 to 2.5 s). At idle it uses 0.2% CPU and 158 MB of memory across all its processes, the same as 0.2.1, glass included: the large surfaces use native vibrancy instead of CSS blur, which would have cost 70 to 90 MB of GPU memory each.
+
+### brain-sync
+- Codex session notes carry the whole conversation, including shell commands and attached images. Archived and compressed (`.jsonl.zst`) rollouts are read, a resumed thread split over several rollout files becomes one note, and each conversation is also kept as its own Markdown copy that survives cleanup of the local rollouts.
+
 ## 0.2.1 (build 3) · 2026-12-08
 
 ### Power
