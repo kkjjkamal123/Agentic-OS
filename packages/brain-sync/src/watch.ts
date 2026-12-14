@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { Config } from './config.ts';
 import { alive } from './lock.ts';
+import { findJsonl } from './sessions/common.ts';
 import { sync } from './sync.ts';
 
 /** Paths inside these never matter — builds churn them constantly. */
@@ -75,8 +76,28 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
   };
 
   const dirs = [cfg.projectsRoot, ...cfg.extraRoots.map((r) => r.dir), cfg.missionsDir, ...cfg.sessionSources.map((s) => s.dir)];
+  // Some macOS sessions deny recursive file events. A small metadata scan
+  // also catches rollouts moved into archived_sessions between events.
+  const codexDirs = cfg.sessionSources.filter(s => s.kind === 'codex').flatMap(s =>
+    basename(s.dir) === 'sessions' ? [s.dir, join(dirname(s.dir), 'archived_sessions')] : [s.dir]
+  );
+  const signature = () => codexDirs.flatMap(d => findJsonl(d, 5, true)).map(p => {
+    const st = statSync(p, { throwIfNoEntry: false });
+    return p + ':' + st?.size + ':' + st?.mtimeMs;
+  }).join('\n');
+  let lastSignature = signature();
+  const retryAfter = new Map<string, number>();
+  const poll = codexDirs.length ? setInterval(() => {
+    const current = signature();
+    if (current !== lastSignature) {
+      lastSignature = current;
+      schedule('Codex history changed');
+      armIdle();
+    }
+  }, 30_000) : undefined;
   const attach = () => {
     for (const d of dirs) {
+      if ((retryAfter.get(d) ?? 0) > Date.now()) continue;
       if (watchers.some((w) => (w as any).__dir === d) || !existsSync(d)) continue;
       try {
         const w = watch(d, { recursive: true }, (_ev, name) => {
@@ -88,6 +109,7 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
         (w as any).__dir = d;
         w.on('error', (e) => {
           log(`watcher error on ${d}: ${e.message}`);
+          retryAfter.set(d, Date.now() + 5 * 60_000);
           w.close();
           watchers.splice(watchers.indexOf(w), 1);
         });
@@ -106,6 +128,7 @@ export function startWatch(cfg: Config, log: (m: string) => void): () => void {
   return () => {
     clearTimeout(timer);
     clearTimeout(idle);
+    clearInterval(poll);
     for (const w of watchers) w.close();
     try {
       if (readFileSync(pidFile(cfg), 'utf8') === String(process.pid)) unlinkSync(pidFile(cfg));

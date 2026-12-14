@@ -89,3 +89,30 @@ test('cleanPrompt strips reminders and interrupt markers', () => {
   assert.equal(cleanPrompt('[Request interrupted by user for tool use]'), '');
   assert.equal(cleanPrompt('/compact'), '');
 });
+
+test('compressed and retried Codex rollouts produce one complete conversation', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { zstdCompressSync } = await import('node:zlib');
+  const { join } = await import('node:path');
+  const { testConfig, mdFiles } = await import('./helpers.ts');
+  const { sync } = await import('../src/sync.ts');
+  const cfg = testConfig();
+  const dir = cfg.sessionSources.find(s => s.kind === 'codex')!.dir;
+  const time = '2026-12-10T12:00:00Z';
+  const meta = { type: 'session_meta', timestamp: time, payload: { id: 'retry', cwd: join(cfg.projectsRoot, 'Claude', 'Widget') } };
+  const item = (type: string, text: string) => ({ type: 'event_msg', timestamp: time, payload: {
+    type: 'item_completed', item: { type, content: [{ type: 'text', text }] }
+  } });
+  const prompt = item('UserMessage', 'Record the decision');
+  put(dir, 'a.jsonl.zst', zstdCompressSync(jsonl([meta, prompt])));
+  put(dir, 'b.jsonl', jsonl([meta, prompt, item('Reasoning', 'internal sentinel'), item('AgentMessage', 'Decision recorded.')]));
+  await sync({ config: cfg });
+  const files = mdFiles(join(cfg.projectsRoot, 'Codex', 'Widget', 'Sessions'));
+  assert.equal(files.length, 1);
+  const body = readFileSync(join(cfg.projectsRoot, 'Codex', 'Widget', 'Sessions', files[0]), 'utf8');
+  assert.equal(body.match(/^## You$/gm)?.length, 1);
+  assert.match(body, /## Codex\n\nDecision recorded/);
+  assert.doesNotMatch(body, /internal sentinel/);
+  assert.equal(mdFiles(cfg.vault).filter(f => f.startsWith('Sessions/Codex/')).length, 1);
+  assert.equal((await sync({ config: cfg })).written, 0);
+});

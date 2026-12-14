@@ -10,6 +10,8 @@ export function parseCodex(logPath: string): SessionData | null {
     kind: 'codex', id: basename(logPath, '.jsonl').replace(/^rollout-[\dT-]+?-(?=[0-9a-f]{8}-)/, ''), logPath,
     title: '', cwd: '', models: [], started: '', ended: '', prompts: [], touched: [], lastReply: '',
   };
+  const messages: NonNullable<SessionData['conversation']> = [];
+  s.conversation = messages;
   const touched = new Set<string>();
   const models = new Set<string>();
 
@@ -33,6 +35,14 @@ export function parseCodex(logPath: string): SessionData | null {
     if (r.type === 'response_item' && p.type === 'custom_tool_call' && typeof p.input === 'string') {
       for (const m of p.input.matchAll(PATCH_FILE)) touched.add(m[1].trim());
     }
+    if (r.type === 'response_item' && p.type === 'message' && p.role === 'user') {
+      const shell = textOf(p.content).match(/^<user_shell_command>\s*<command>([\s\S]*?)<\/command>/);
+      if (shell) {
+        const text = '$ ' + shell[1].trim();
+        s.prompts.push(text);
+        messages.push({ role: 'You', text, at: r.timestamp || '' });
+      }
+    }
     if (r.type !== 'event_msg') continue;
     switch (p.type) {
       case 'thread_settings_applied':
@@ -40,25 +50,47 @@ export function parseCodex(logPath: string): SessionData | null {
         break;
       case 'user_message': {
         const t = cleanPrompt(typeof p.message === 'string' ? p.message : '');
-        if (t) s.prompts.push(t);
+        if (t) {
+          s.prompts.push(t);
+          messages.push({ role: 'You', text: t, at: r.timestamp || '' });
+        }
         break;
       }
       case 'thread_name_updated':
         if (p.thread_name) s.title = p.thread_name;
         break;
+      case 'agent_message':
+        if (typeof p.message === 'string' && p.message.trim() && (!p.phase || ['commentary','final_answer','final'].includes(p.phase))) {
+          s.lastReply = p.message.trim();
+          messages.push({ role: 'Codex', text: s.lastReply, at: r.timestamp || '' });
+        }
+        break;
       case 'task_complete':
-        if (p.last_agent_message) s.lastReply = p.last_agent_message;
+        if (p.last_agent_message) {
+          s.lastReply = p.last_agent_message;
+          const last = messages.at(-1);
+          if (last?.role !== 'Codex' || last.text !== s.lastReply) messages.push({ role: 'Codex', text: s.lastReply, at: r.timestamp || '' });
+        }
         break;
       case 'item_completed': {
         const it = p.item ?? {};
         if (it.type === 'UserMessage') {
           const t = cleanPrompt(textOf(it.content, ['text', 'Text', 'input_text']));
-          if (t && s.prompts[s.prompts.length - 1] !== t) s.prompts.push(t);
+          const images = (it.content ?? []).filter((c: any) => ['image','local_image','input_image'].includes(c.type))
+            .map((c: any) => c.path ? '[Image: ' + c.path + ']' : '[Attached image]');
+          const text = [t, ...images].filter(Boolean).join('\n');
+          if (text) {
+            s.prompts.push(text);
+            messages.push({ role: 'You', text, at: r.timestamp || '', id: it.id });
+          }
         } else if (it.type === 'FileChange' && it.changes) {
           for (const f of Object.keys(it.changes)) touched.add(f);
-        } else if (it.type === 'AgentMessage') {
+        } else if (it.type === 'AgentMessage' && (!it.phase || ['commentary', 'final_answer', 'final'].includes(it.phase))) {
           const t = textOf(it.content, ['Text', 'text', 'output_text']);
-          if (t.trim()) s.lastReply = t.trim();
+          if (t.trim()) {
+            s.lastReply = t.trim();
+            messages.push({ role: 'Codex', text: s.lastReply, at: r.timestamp || '', id: it.id });
+          }
         }
         break;
       }

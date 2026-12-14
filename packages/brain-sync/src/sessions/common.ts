@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { zstdDecompressSync } from 'node:zlib';
 import { join } from 'node:path';
 
 export function* jsonl(path: string): Generator<any> {
   let text: string;
   try {
-    text = readFileSync(path, 'utf8');
+    text = path.endsWith('.zst') ? zstdDecompressSync(readFileSync(path)).toString('utf8') : readFileSync(path, 'utf8');
   } catch {
     return;
   }
@@ -19,7 +20,7 @@ export function* jsonl(path: string): Generator<any> {
 }
 
 /** Recursively lists `*.jsonl` files up to `maxDepth` levels below `dir`. */
-export function findJsonl(dir: string, maxDepth: number): string[] {
+export function findJsonl(dir: string, maxDepth: number, compressed = false): string[] {
   const out: string[] = [];
   const walk = (d: string, depth: number) => {
     let entries;
@@ -31,7 +32,7 @@ export function findJsonl(dir: string, maxDepth: number): string[] {
     for (const e of entries) {
       const p = join(d, e.name);
       if (e.isDirectory() && depth < maxDepth) walk(p, depth + 1);
-      else if (e.isFile() && e.name.endsWith('.jsonl')) out.push(p);
+      else if (e.isFile() && (e.name.endsWith('.jsonl') || (compressed && e.name.endsWith('.jsonl.zst')))) out.push(p);
     }
   };
   walk(dir, 1);

@@ -88,6 +88,8 @@ export function renderAll(input: RenderInput): Note[] {
     const ps = new Set<Project>();
     const home = s.cwd ? projectFor(s.cwd, byRootLen) : undefined;
     if (home) ps.add(home);
+    const archive = s.transcriptPath && projectFor(s.transcriptPath, byRootLen);
+    if (archive) ps.add(archive);
     for (const f of s.touched) {
       const p = projectFor(f, byRootLen);
       if (p) ps.add(p);
@@ -308,6 +310,7 @@ export function renderAll(input: RenderInput): Note[] {
         ].filter(Boolean).join(' · '),
         `**Working dir** \`${s.cwd || '?'}\` · **Resume** \`${RESUME[s.kind](s.id)}\` · [Raw log](${fileUrl(s.logPath)})`,
         '',
+        ...(s.transcriptPath ? ['[Open full conversation](' + fileUrl(s.transcriptPath).replace(/\(/g, '%28').replace(/\)/g, '%29') + ')', ''] : []),
         '## Summary',
         summary,
         '',
@@ -317,6 +320,9 @@ export function renderAll(input: RenderInput): Note[] {
             ? [`> [!quote] ${i + 1}. ${escapeMd(p)}`, '']
             : [`> [!quote]- ${i + 1}. ${escapeMd(truncate(p.split('\n')[0], 90))}`, quote(truncate(p, 1500)), '']),
         ...(s.prompts.length > 60 ? [`_…and ${s.prompts.length - 60} more._`, ''] : []),
+        ...(s.conversation?.length ? ['## Conversation', ...s.conversation.flatMap(m => [
+          '> [!quote]- ' + m.role, quote(m.text), '',
+        ])] : []),
         ...(touchedLines.length ? [`## Files touched (${touchedLines.length})`, ...touchedLines, ''] : []),
         ...(s.lastReply ? ['> [!note]- Last reply', quote(truncate(s.lastReply, 2500)), ''] : []),
       ].join('\n'),

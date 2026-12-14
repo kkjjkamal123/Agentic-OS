@@ -53,6 +53,8 @@ export interface SessionData {
   /** Absolute paths the agent wrote/edited. */
   touched: string[];
   lastReply: string;
+  conversation?: { role: 'You' | 'Codex'; text: string; at: string; id?: string }[];
+  transcriptPath?: string;
   costUsd?: number;
 }
 

@@ -5,6 +5,7 @@ import { SyncLock } from './lock.ts';
 import { renderAll } from './render/notes.ts';
 import { discoverProjects, scanProject } from './scan/projects.ts';
 import { loadMissions } from './missions.ts';
+import { archiveCodex } from './sessions/archive.ts';
 import { loadSessions } from './sessions/index.ts';
 import { CACHE_VERSION, loadState, saveState, type State } from './state.ts';
 import { pickForSummary, summarize, type SummaryMode } from './summarize.ts';
@@ -78,6 +79,7 @@ async function syncOnce(cfg: Config, opts: SyncOptions): Promise<SyncResult> {
   if (ensureVaultConfig(cfg.vault)) log(`created vault config in ${cfg.vault}/.obsidian`);
 
   const sessions = loadSessions(cfg, state);
+  archiveCodex(sessions, cfg);
   const projects = scanAll(cfg, state, sessions);
   const render = () =>
     renderAll({ projects, sessions, missions: loadMissions(cfg.missionsDir), summaries: state.summaries, summarizeEnabled: cfg.summarize.enabled && opts.summaries !== 'none' });
