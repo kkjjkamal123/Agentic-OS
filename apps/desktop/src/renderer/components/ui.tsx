@@ -113,19 +113,3 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
     </button>
   );
 }
-
-/** Honest placeholder for an app whose engine lands in a later milestone. */
-export function ComingSoon({ icon, title, milestone, children }: { icon: ReactNode; title: string; milestone: number; children: ReactNode }) {
-  return (
-    <div className="flex h-full items-center justify-center p-10">
-      <div className="max-w-md text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">{icon}</div>
-        <h2 className="text-base font-semibold">{title}</h2>
-        <div className="mt-1.5 text-[13px] leading-relaxed text-muted">{children}</div>
-        <div className="mt-4">
-          <Badge tone="accent">Arrives in milestone {milestone}</Badge>
-        </div>
-      </div>
-    </div>
-  );
-}

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import type { ApprovalMode, Quality, Settings, Theme } from '@shared/settings';
 import { Badge, Button, cx, Field, Input, Section, Segmented, Toggle } from '../../components/ui';
+import { Mark } from '../../components/Mark';
 import { useSettings } from '../../lib/settings';
 
 /** Text/number input that commits on blur or Enter and reverts on Escape. */
@@ -185,6 +186,15 @@ export function AboutSection() {
   ];
   return (
     <Section title="About Agentic OS">
+      <div className="flex items-center gap-4 py-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-[14px] bg-gradient-to-b from-[#26262b] to-[#050506] text-white ring-1 ring-white/10">
+          <Mark size={30} />
+        </div>
+        <div>
+          <div className="text-[15px] font-semibold">Agentic OS {info.version}</div>
+          <div className="text-xs text-muted">An ENTITY product</div>
+        </div>
+      </div>
       {rows.map(([k, v]) => (
         <Field key={k} label={k}>
           <div className="pt-1.5 text-[13px]">{v}</div>

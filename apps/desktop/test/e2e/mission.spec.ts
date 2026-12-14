@@ -16,7 +16,7 @@ test('a mission plans, builds in parallel, reviews, checks and ships', async () 
   await expect(mc.getByRole('heading', { name: 'Shipped' })).toBeVisible({ timeout: 30_000 });
   await expect(mc.getByRole('list', { name: 'Missions' }).getByText('done')).toBeVisible();
   await expect(mc.getByText('passed')).toHaveCount(2);
-  await expect(page.getByText('Idle')).toBeVisible();
+  await expect(page.getByText('Ready', { exact: true })).toBeVisible();
   await expect(mc.getByText('starts', { exact: true })).toBeVisible();
   await expect(mc.getByText('A tiny page that shows two files.')).toBeVisible();
   await shot(page, '10-mission');

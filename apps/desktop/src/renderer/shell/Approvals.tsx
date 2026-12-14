@@ -13,7 +13,8 @@ export function Approvals() {
     <div
       role="alertdialog"
       aria-label="Approval needed"
-      className="absolute right-4 top-3 z-[100002] w-[380px] rounded-xl border border-warning/40 bg-surface-solid p-4"
+      key={a.id}
+      className="frost pop-in absolute right-4 top-3 z-[100002] w-[380px] rounded-xl border border-warning/40 p-4"
       style={{ boxShadow: 'var(--shadow-window)' }}
     >
       <div className="flex items-start gap-2.5">

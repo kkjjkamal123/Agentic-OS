@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,8 +17,18 @@ export async function launch(userData: string): Promise<{ app: ElectronApplicati
   });
   const page = await app.firstWindow();
   await page.waitForSelector('nav[aria-label="Dock"]');
+  apps.set(page, app);
   return { app, page };
 }
 
-export const shot = async (page: Page, name: string) =>
-  process.env.AOS_SHOTS_DIR && page.screenshot({ path: join(process.env.AOS_SHOTS_DIR, `${name}.png`) });
+const apps = new WeakMap<Page, ElectronApplication>();
+
+/** Captures the real window with macOS screencapture, so native vibrancy shows as users see it. */
+export async function shot(page: Page, name: string) {
+  const dir = process.env.AOS_SHOTS_DIR;
+  const app = apps.get(page);
+  if (!dir || !app) return;
+  await page.waitForTimeout(400);
+  const id = (await (await app.browserWindow(page)).evaluate((w) => w.getMediaSourceId())).split(':')[1];
+  execFileSync('screencapture', ['-o', '-x', '-l', id, join(dir, `${name}.png`)]);
+}

@@ -1,0 +1,8 @@
+/** The Agentic OS mark: the ENTITY pixel E inside a pixel app window (26 × 32 cells). */
+export function Mark({ size = 24, className }: { size?: number; className?: string }) {
+  return (
+    <svg viewBox="0 0 26 32" width={(size * 26) / 32} height={size} className={className} shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="currentColor" d="M1 0h24v1h-24zM0 1h26v1h-26zM0 2h26v1h-26zM0 3h4v1h-4zM6 3h1v1h-1zM9 3h1v1h-1zM12 3h14v1h-14zM0 4h4v1h-4zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h14v1h-14zM0 5h26v1h-26zM0 6h26v1h-26zM0 7h2v1h-2zM24 7h2v1h-2zM0 8h2v1h-2zM24 8h2v1h-2zM0 9h2v1h-2zM8 9h12v1h-12zM24 9h2v1h-2zM0 10h2v1h-2zM6 10h3v1h-3zM19 10h1v1h-1zM24 10h2v1h-2zM0 11h2v1h-2zM6 11h1v1h-1zM10 11h10v1h-10zM24 11h2v1h-2zM0 12h2v1h-2zM6 12h1v1h-1zM10 12h10v1h-10zM24 12h2v1h-2zM0 13h2v1h-2zM6 13h1v1h-1zM8 13h5v1h-5zM24 13h2v1h-2zM0 14h2v1h-2zM6 14h1v1h-1zM8 14h4v1h-4zM24 14h2v1h-2zM0 15h2v1h-2zM6 15h1v1h-1zM8 15h2v1h-2zM24 15h2v1h-2zM0 16h2v1h-2zM6 16h1v1h-1zM8 16h2v1h-2zM24 16h2v1h-2zM0 17h2v1h-2zM6 17h1v1h-1zM9 17h11v1h-11zM24 17h2v1h-2zM0 18h2v1h-2zM6 18h1v1h-1zM19 18h1v1h-1zM24 18h2v1h-2zM0 19h2v1h-2zM6 19h1v1h-1zM9 19h11v1h-11zM24 19h2v1h-2zM0 20h2v1h-2zM6 20h1v1h-1zM8 20h2v1h-2zM24 20h2v1h-2zM0 21h2v1h-2zM6 21h1v1h-1zM8 21h2v1h-2zM24 21h2v1h-2zM0 22h2v1h-2zM6 22h1v1h-1zM8 22h4v1h-4zM24 22h2v1h-2zM0 23h2v1h-2zM6 23h1v1h-1zM8 23h5v1h-5zM24 23h2v1h-2zM0 24h2v1h-2zM6 24h1v1h-1zM10 24h10v1h-10zM24 24h2v1h-2zM0 25h2v1h-2zM6 25h1v1h-1zM10 25h10v1h-10zM24 25h2v1h-2zM0 26h2v1h-2zM6 26h3v1h-3zM19 26h1v1h-1zM24 26h2v1h-2zM0 27h2v1h-2zM8 27h12v1h-12zM24 27h2v1h-2zM0 28h2v1h-2zM24 28h2v1h-2zM0 29h2v1h-2zM24 29h2v1h-2zM0 30h26v1h-26zM1 31h24v1h-24z" />
+    </svg>
+  );
+}

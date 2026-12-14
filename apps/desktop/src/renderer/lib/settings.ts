@@ -35,7 +35,11 @@ export const useSettings = create<SettingsState>((set) => ({
   error: null,
   clearError: () => set({ error: null }),
   async load() {
-    set({ settings: await window.aos.settings.get() });
+    try {
+      set({ settings: await window.aos.settings.get(), error: null });
+    } catch (e) {
+      set({ error: ipcError(e) });
+    }
   },
   async update(patch) {
     try {

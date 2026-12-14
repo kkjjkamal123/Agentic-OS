@@ -9,6 +9,7 @@ import { Catalog } from './agents/catalog';
 import { AgentManager } from './agents/manager';
 import { loadPolicies } from './agents/policies';
 import { broadcast, registerIpc, setMainWindow } from './ipc';
+import { installMenu } from './menu';
 import { recordMission } from './missions/brain';
 import { Launcher } from './missions/launcher';
 import { probePage } from './missions/probe';
@@ -124,7 +125,10 @@ function createWindow() {
     title: 'Agentic OS',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 14, y: 11 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#eef0f4',
+    // Native vibrancy behind a translucent wallpaper; Reduce Transparency makes macOS draw it opaque.
+    vibrancy: 'under-window',
+    visualEffectState: 'followWindow',
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
@@ -237,6 +241,10 @@ if (!app.requestSingleInstanceLock()) {
       record: (m, path) => settings.get().recordToBrain && !fakeAgent && recordMission(m, path),
     });
     missions.recoverInterrupted();
+    installMenu((c) => {
+      showMain();
+      broadcast('menu:command', c);
+    }, isDev);
     registerIpc({ devUrl, settings, secrets, accounts, catalog, agents, workspaces, gate, feed, missions, launcher, connectivity, encryption: enc.kind });
     createWindow();
 

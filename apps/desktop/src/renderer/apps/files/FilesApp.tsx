@@ -44,7 +44,8 @@ function Tree({ wsId, rel, depth, open, onOpen }: { wsId: string; rel: string; d
     return () => void (live = false);
   }, [wsId, rel]);
   if (failed) return <p className="px-2 py-1 text-xs text-danger" style={{ paddingLeft: 6 + depth * 14 }}>{failed}</p>;
-  if (!entries) return null;
+  if (!entries) return depth ? null : <p className="px-2 py-1 text-xs text-faint">Loading…</p>;
+  if (!entries.length && !depth) return <p className="px-2 py-1 text-xs text-muted">This workspace is empty. Files appear as agents write them.</p>;
   return (
     <ul>
       {entries.map((e) => (
@@ -191,8 +192,12 @@ export function FilesApp() {
             </div>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center p-10 text-center text-[13px] text-muted">
-            Create a workspace to give agents a project folder. Each one is its own git repository.
+          <div className="flex flex-1 items-center justify-center p-10 text-center">
+            <div className="fade-in max-w-sm">
+              <FolderPlus size={22} className="mx-auto mb-3 text-accent" />
+              <h2 className="text-base font-semibold">{workspaces ? 'Give your agents a project folder' : 'Loading workspaces…'}</h2>
+              {workspaces && <p className="mt-1.5 text-[13px] text-muted">Create a workspace on the left, or launch a mission and it makes one for you. Each workspace is its own git repository.</p>}
+            </div>
           </div>
         )}
       </section>

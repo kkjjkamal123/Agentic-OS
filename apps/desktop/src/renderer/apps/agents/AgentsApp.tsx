@@ -242,7 +242,7 @@ function Composer({ chat }: { chat: Chat }) {
               submit();
             }
           }}
-          className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-[13px] text-fg placeholder:text-faint focus:outline-none"
+          className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-[13px] text-fg placeholder:text-faint focus:outline-none focus-visible:outline-none"
           style={{ fieldSizing: 'content' } as React.CSSProperties}
         />
         {chat.busy ? (

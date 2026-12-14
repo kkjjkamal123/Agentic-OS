@@ -1,5 +1,5 @@
 import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
-import { useRef, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { Suspense, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { cx } from '../components/ui';
 import { clampRect, useWindows, type Rect, type WinState } from './windows';
 
@@ -42,6 +42,8 @@ export function Window({ win, title, icon, focused, bounds, children }: {
 }) {
   const { focus, close, minimize, toggleMaximize, setRect } = useWindows();
   const drag = useRef<{ edge: Edge | 'move'; px: number; py: number; start: Rect } | null>(null);
+  const [closing, setClosing] = useState(false);
+  const requestClose = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? close(win.id) : setClosing(true));
 
   const begin = (edge: Edge | 'move') => (e: RPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || (edge === 'move' && (e.target as HTMLElement).closest('button'))) return;
@@ -71,20 +73,23 @@ export function Window({ win, title, icon, focused, bounds, children }: {
       role="dialog"
       aria-label={title}
       data-app={win.id}
+      aria-hidden={win.minimized || undefined}
       onPointerDownCapture={() => focus(win.id)}
+      onAnimationEnd={(e) => closing && e.target === e.currentTarget && close(win.id)}
       className={cx(
-        'absolute flex flex-col overflow-hidden border border-line bg-surface',
+        'glass-window absolute flex flex-col overflow-hidden border border-line',
         win.maximized ? 'rounded-none' : 'rounded-xl',
-        win.minimized && 'hidden',
+        closing ? 'win-out' : 'win-in',
+        win.minimized ? 'win-min' : 'win-restore',
       )}
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z, boxShadow: 'var(--shadow-window)' }}
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: win.z, boxShadow: 'var(--shadow-window), inset 0 1px 0 0 var(--glass-edge)' }}
     >
       <header
         onPointerDown={begin('move')}
         onPointerMove={onMove}
         onPointerUp={end}
         onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && toggleMaximize(win.id)}
-        className={cx('flex h-10 shrink-0 items-center gap-2 border-b border-line px-3', focused ? 'bg-surface-2/60' : 'bg-transparent')}
+        className={cx('flex h-10 shrink-0 items-center gap-2 border-b border-line px-3 transition-colors duration-200', focused ? 'bg-surface-2/50' : 'bg-transparent')}
       >
         <span className={cx('flex items-center gap-2 text-[13px] font-medium', focused ? 'text-fg' : 'text-muted')}>
           <span className={focused ? 'text-accent' : 'text-faint'}>{icon}</span>
@@ -97,12 +102,14 @@ export function Window({ win, title, icon, focused, bounds, children }: {
           <button aria-label={win.maximized ? `Restore ${title}` : `Maximize ${title}`} onClick={() => toggleMaximize(win.id)} className="rounded-md p-1.5 text-muted hover:bg-surface-3 hover:text-fg">
             {win.maximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>
-          <button aria-label={`Close ${title}`} onClick={() => close(win.id)} className="rounded-md p-1.5 text-muted hover:bg-danger-soft hover:text-danger">
+          <button aria-label={`Close ${title}`} onClick={requestClose} className="rounded-md p-1.5 text-muted hover:bg-danger-soft hover:text-danger">
             <X size={14} />
           </button>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <Suspense fallback={<div className="flex h-full items-center justify-center text-[13px] text-faint">Opening {title}…</div>}>{children}</Suspense>
+      </div>
       {!win.maximized &&
         EDGES.map(({ edge, className }) => (
           <div key={edge} className={cx('absolute z-10', className)} onPointerDown={begin(edge)} onPointerMove={onMove} onPointerUp={end} />

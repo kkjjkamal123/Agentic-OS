@@ -84,6 +84,9 @@ export interface AosApi {
   };
 }
 
+/** Native menu items that act inside the desktop: open an app, or a shell action. */
+export type MenuCommand = 'mission' | 'agents' | 'files' | 'terminal' | 'timeline' | 'settings' | 'about' | 'new-mission' | 'close';
+
 /** Events pushed main → renderer. */
 export interface AosEvents {
   'settings:changed': Settings;
@@ -96,6 +99,7 @@ export interface AosEvents {
   'missions:event': MissionEvent;
   'accounts:changed': AccountStatus[];
   'missions:test': TestState;
+  'menu:command': MenuCommand;
 }
 
 export const INVOKE_CHANNELS = {
@@ -111,7 +115,7 @@ export const INVOKE_CHANNELS = {
   system: ['chooseDirectory', 'openPath', 'openExternal'],
 } as const satisfies { [K in keyof AosApi]: readonly (keyof AosApi[K])[] };
 
-export const EVENT_CHANNELS = ['settings:changed', 'agents:events', 'agents:catalog', 'approvals:changed', 'terminal:runs', 'workspaces:changed', 'missions:changed', 'missions:event', 'accounts:changed', 'missions:test'] as const satisfies readonly (keyof AosEvents)[];
+export const EVENT_CHANNELS = ['settings:changed', 'agents:events', 'agents:catalog', 'approvals:changed', 'terminal:runs', 'workspaces:changed', 'missions:changed', 'missions:event', 'accounts:changed', 'missions:test', 'menu:command'] as const satisfies readonly (keyof AosEvents)[];
 
 export type Channel = {
   [K in keyof typeof INVOKE_CHANNELS]: `${K}:${(typeof INVOKE_CHANNELS)[K][number]}`;

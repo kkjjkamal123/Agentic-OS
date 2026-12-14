@@ -1,23 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b6cff"/>
-      <stop offset="1" stop-color="#3b1fa8"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26262b"/>
+      <stop offset="1" stop-color="#050506"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.6">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
-  <g fill="none" stroke="#ffffff" stroke-linecap="round">
-    <ellipse cx="512" cy="512" rx="270" ry="110" stroke-width="30" stroke-opacity="0.9" transform="rotate(-30 512 512)"/>
-    <ellipse cx="512" cy="512" rx="270" ry="110" stroke-width="30" stroke-opacity="0.55" transform="rotate(30 512 512)"/>
-    <ellipse cx="512" cy="512" rx="270" ry="110" stroke-width="30" stroke-opacity="0.35" transform="rotate(90 512 512)"/>
-  </g>
-  <circle cx="512" cy="512" r="72" fill="#ffffff"/>
-  <circle cx="746" cy="377" r="34" fill="#5eead4"/>
-  <circle cx="278" cy="377" r="28" fill="#fcd34d"/>
-  <circle cx="512" cy="782" r="26" fill="#fda4af"/>
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <path transform="translate(304 256) scale(16)" fill="#ffffff" shape-rendering="crispEdges" d="M1 0h24v1h-24zM0 1h26v1h-26zM0 2h26v1h-26zM0 3h4v1h-4zM6 3h1v1h-1zM9 3h1v1h-1zM12 3h14v1h-14zM0 4h4v1h-4zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h14v1h-14zM0 5h26v1h-26zM0 6h26v1h-26zM0 7h2v1h-2zM24 7h2v1h-2zM0 8h2v1h-2zM24 8h2v1h-2zM0 9h2v1h-2zM8 9h12v1h-12zM24 9h2v1h-2zM0 10h2v1h-2zM6 10h3v1h-3zM19 10h1v1h-1zM24 10h2v1h-2zM0 11h2v1h-2zM6 11h1v1h-1zM10 11h10v1h-10zM24 11h2v1h-2zM0 12h2v1h-2zM6 12h1v1h-1zM10 12h10v1h-10zM24 12h2v1h-2zM0 13h2v1h-2zM6 13h1v1h-1zM8 13h5v1h-5zM24 13h2v1h-2zM0 14h2v1h-2zM6 14h1v1h-1zM8 14h4v1h-4zM24 14h2v1h-2zM0 15h2v1h-2zM6 15h1v1h-1zM8 15h2v1h-2zM24 15h2v1h-2zM0 16h2v1h-2zM6 16h1v1h-1zM8 16h2v1h-2zM24 16h2v1h-2zM0 17h2v1h-2zM6 17h1v1h-1zM9 17h11v1h-11zM24 17h2v1h-2zM0 18h2v1h-2zM6 18h1v1h-1zM19 18h1v1h-1zM24 18h2v1h-2zM0 19h2v1h-2zM6 19h1v1h-1zM9 19h11v1h-11zM24 19h2v1h-2zM0 20h2v1h-2zM6 20h1v1h-1zM8 20h2v1h-2zM24 20h2v1h-2zM0 21h2v1h-2zM6 21h1v1h-1zM8 21h2v1h-2zM24 21h2v1h-2zM0 22h2v1h-2zM6 22h1v1h-1zM8 22h4v1h-4zM24 22h2v1h-2zM0 23h2v1h-2zM6 23h1v1h-1zM8 23h5v1h-5zM24 23h2v1h-2zM0 24h2v1h-2zM6 24h1v1h-1zM10 24h10v1h-10zM24 24h2v1h-2zM0 25h2v1h-2zM6 25h1v1h-1zM10 25h10v1h-10zM24 25h2v1h-2zM0 26h2v1h-2zM6 26h3v1h-3zM19 26h1v1h-1zM24 26h2v1h-2zM0 27h2v1h-2zM8 27h12v1h-12zM24 27h2v1h-2zM0 28h2v1h-2zM24 28h2v1h-2zM0 29h2v1h-2zM24 29h2v1h-2zM0 30h26v1h-26zM1 31h24v1h-24z"/>
 </svg>

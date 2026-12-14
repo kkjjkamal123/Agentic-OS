@@ -1,4 +1,4 @@
-import { AppWindow, Check, ChevronRight, CircleDot, CornerDownRight, FolderOpen, Globe, Loader2, Pause, Play, Plus, RotateCcw, Rocket, Send, Square, SquareTerminal, Target, Undo2, WifiOff, X } from 'lucide-react';
+import { AppWindow, Check, ChevronRight, CircleDot, CornerDownRight, Folder, FolderOpen, Globe, Loader2, Pause, Play, Plus, RotateCcw, Rocket, Send, Square, SquareTerminal, Target, Undo2, WifiOff, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RUNTIMES, type ModelRef } from '@shared/agents';
 import { ACCOUNTS, type AccountStatus } from '@shared/accounts';
@@ -340,7 +340,7 @@ function Detail({ m }: { m: Mission }) {
           <StatusBadge status={m.status} />
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span>📁 {m.workspaceName}</span>
+          <span className="flex items-center gap-1"><Folder size={12} /> {m.workspaceName}</span>
           {m.planner && <span>· planned by {model(m.planner)}</span>}
           {m.dispatcher && <span>· assigned by {model(m.dispatcher)}</span>}
           <span>· {m.quality === 'max' ? 'max quality' : m.quality}</span>
@@ -450,7 +450,14 @@ export function MissionApp() {
               </button>
             </li>
           ))}
-          {missions?.length === 0 && <li className="p-3 text-xs text-muted">No missions yet.</li>}
+          {!missions && [0, 1, 2].map((i) => <li key={i} aria-hidden className="mx-1 my-2 h-11 animate-pulse rounded-lg bg-surface-3/60" />)}
+          {missions?.length === 0 && (
+            <li className="fade-in px-3 py-6 text-center">
+              <Rocket size={18} className="mx-auto mb-2 text-faint" />
+              <div className="text-[13px] font-medium">Your missions live here</div>
+              <div className="mt-0.5 text-xs text-muted">Launch one and follow it from plan to ship.</div>
+            </li>
+          )}
         </ul>
       </aside>
       <section className="min-w-0 flex-1 overflow-auto">
@@ -459,10 +466,10 @@ export function MissionApp() {
             <div className="flex justify-end px-4 pt-3">
               <button aria-label="Close mission" onClick={() => void select(null)} className="rounded-md p-1 text-muted hover:bg-surface-3"><X size={14} /></button>
             </div>
-            <Detail m={m} />
+            <div key={m.id} className="rise-in"><Detail m={m} /></div>
           </>
         ) : (
-          <Composer />
+          <div className="rise-in"><Composer /></div>
         )}
       </section>
     </div>

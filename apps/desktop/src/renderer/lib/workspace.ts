@@ -14,10 +14,11 @@ export const useOs = create<OsState>((set) => ({
   approvals: [],
   runs: [],
   async loadWorkspaces() {
-    set({ workspaces: await window.aos.workspaces.list() });
+    // An empty list beats a window stuck on "loading"; the next change event fills it in.
+    set({ workspaces: await window.aos.workspaces.list().catch(() => []) });
   },
   async loadRuns() {
-    set({ runs: await window.aos.terminal.history() });
+    set({ runs: await window.aos.terminal.history().catch(() => []) });
   },
 }));
 

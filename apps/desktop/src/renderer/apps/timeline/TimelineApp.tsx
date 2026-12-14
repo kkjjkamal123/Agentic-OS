@@ -28,7 +28,7 @@ export function TimelineApp() {
       </div>
     );
   }
-  const list = (id && events[id]) || [];
+  const list = id ? events[id] : undefined;
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-line p-3">
@@ -42,10 +42,12 @@ export function TimelineApp() {
         </select>
       </div>
       <ol className="min-h-0 flex-1 overflow-auto px-5 py-4">
-        {list.map((e, i) => (
-          <li key={i} className="relative flex gap-3 pb-4 pl-5">
+        {!list && <li className="text-[13px] text-faint">Loading steps…</li>}
+        {list?.length === 0 && <li className="text-[13px] text-muted">This mission has no recorded steps yet. They appear here as it runs.</li>}
+        {list?.map((e, i, all) => (
+          <li key={i} className="rise-in relative flex gap-3 pb-4 pl-5">
             <span className={cx('absolute left-0 top-1.5 h-2 w-2 rounded-full', KIND_COLOR[e.kind])} />
-            {i < list.length - 1 && <span className="absolute bottom-0 left-[3.5px] top-4 w-px bg-line" />}
+            {i < all.length - 1 && <span className="absolute bottom-0 left-[3.5px] top-4 w-px bg-line" />}
             <time className="w-16 shrink-0 text-xs tabular-nums text-faint">{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
             <span className="text-[13px]" data-selectable>{e.text}</span>
           </li>

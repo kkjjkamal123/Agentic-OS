@@ -29,6 +29,15 @@ test.describe('desktop shell', () => {
     await shot('01-desktop');
   });
 
+  test('About shows the version and closes with Escape', async () => {
+    await page.getByRole('button', { name: 'About Agentic OS' }).click();
+    const about = page.getByRole('dialog', { name: 'Agentic OS' });
+    await expect(about.getByText(/^Version \d+\.\d+\.\d+$/)).toBeVisible();
+    await shot('00-about');
+    await page.keyboard.press('Escape');
+    await expect(about).toHaveCount(0);
+  });
+
   test('windows open, focus, minimize, maximize and close', async () => {
     const dock = page.getByRole('navigation', { name: 'Dock' });
     await dock.getByRole('button', { name: 'Agents' }).click();
